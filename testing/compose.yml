@@ -22,7 +22,7 @@ services:
     networks: [inside]
     depends_on: {tls: {condition: service_completed_successfully}}
   ferrofin:
-    image: ghcr.io/mangoleaf/ferrofin:v1.6.3
+    image: ${FERROFIN_IMAGE:-ghcr.io/mangoleaf/ferrofin:v1.6.3}
     environment:
       FERROFIN_ADMIN_USER: admin
       FERROFIN_ADMIN_PASSWORD: fixture-password

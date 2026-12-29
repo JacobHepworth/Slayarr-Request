@@ -21,7 +21,7 @@ Without TMDB, the library, requests and reports keep working.
 
 You need a Slayarr with the request API. In Slayarr, open **Requests**, then **Request Settings**, and choose **Generate Request Key**.
 
-### Ferrofin 1.6.3
+### Ferrofin 1.6.0 or 1.6.3
 
 1. Build the plugin: `docker build -f ferrofin/Dockerfile --output dist/ferrofin .`
 2. Copy `dist/ferrofin/5b0f6c1e-3d4a-4c57-9a52-7f1e2d9c8b30.wasm` to the folder `plugins` in Ferrofin's data folder (`/data/plugins` in the container).
@@ -55,7 +55,7 @@ The request key stays on the server: browsers talk to the plugin, and the plugin
 | `jellyfin/` | The .NET plugin |
 | `testing/` | A household in Docker without internet: both servers, Slayarr, and a stand-in for TMDB |
 
-`bash testing/run.sh ferrofin` and `bash testing/run.sh jellyfin` build a plugin, test it in a fresh server and leave that running to look at. Add `swap` to put only a new build into the running one. `bash testing/run.sh down` removes everything. The tests need a local Slayarr image, by default `slayarr-api:candidate`; name another in `SLAYARR_IMAGE`.
+`bash testing/run.sh ferrofin` and `bash testing/run.sh jellyfin` build a plugin, test it in a fresh server and leave that running to look at. Add `swap` to put only a new build into the running one. `bash testing/run.sh down` removes everything. The tests need a local Slayarr image, by default `slayarr-api:candidate`; name another in `SLAYARR_IMAGE`. `FERROFIN_IMAGE` chooses another Ferrofin.
 
 Both plugins offer the same addresses, and `testing/plugin.test.mjs` runs against both. Raise the version in `ferrofin/Cargo.toml`, `jellyfin/SlayarrRequests.csproj` and `jellyfin/meta.json` together: browsers load a new page when it changes.
 
