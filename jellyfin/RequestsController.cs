@@ -47,7 +47,7 @@ public partial class RequestsController(Slayarr slayarr, Memory memory) : Contro
         }
         catch (Fault e) when (e.Status == 503)
         {
-            return new JsonObject { ["setup"] = false };
+            return new JsonObject { ["setup"] = false, ["admin"] = User.IsInRole("Administrator") };
         }
 
         var person = await Join(door);

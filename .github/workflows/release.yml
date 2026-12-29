@@ -1,0 +1,44 @@
+# Publishes a release when a version tag is pushed: builds both plugins, attaches them, and adds the version to the two
+# plugin catalogues on the branch "manifests", which Ferrofin and Jellyfin read.
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      # Pinned, because this workflow makes the checksums that the servers trust.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - run: node release/pack.mjs check "$TAG"
+      - run: docker build -f ferrofin/Dockerfile --output dist/ferrofin .
+      - run: docker build -f jellyfin/Dockerfile --output dist/jellyfin .
+      - name: Pack
+        run: |
+          mkdir -p dist/release
+          cp dist/ferrofin/*.wasm dist/release/
+          cd dist/jellyfin/SlayarrRequests && zip -X "../../release/slayarr-requests-jellyfin-${TAG#v}.zip" SlayarrRequests.dll meta.json
+      - name: Read the present catalogues
+        run: |
+          if git ls-remote --exit-code origin refs/heads/manifests; then
+            git fetch --depth 1 origin manifests
+            git worktree add -B manifests dist/manifests FETCH_HEAD
+          else
+            git worktree add --orphan -b manifests dist/manifests
+          fi
+      - run: node release/pack.mjs add "$TAG" dist/release dist/manifests
+      - name: Publish the release
+        run: gh release create "$TAG" dist/release/* --verify-tag --title "Slayarr Requests ${TAG#v}" --notes-file dist/notes.md
+      # Only now, so that no catalogue names a file that is not there yet.
+      - name: Publish the catalogues
+        working-directory: dist/manifests
+        run: |
+          git add ferrofin.json jellyfin.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Add $TAG"
+          git push origin manifests

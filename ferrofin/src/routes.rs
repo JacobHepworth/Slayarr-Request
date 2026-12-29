@@ -49,7 +49,7 @@ fn route(request: &PluginRequest) -> Result<Answer, Fault> {
     }
     let Some(user) = request.user_id.as_deref().map(plain) else { return fault(403, "Requests belong to a person. An API key cannot ask.") };
     let slayarr = match Slayarr::saved() {
-        Err(Fault(503, ..)) if path == ["me"] => return Ok(Answer::Json(200, json!({"setup": false}))),
+        Err(Fault(503, ..)) if path == ["me"] => return Ok(Answer::Json(200, json!({"setup": false, "admin": request.is_admin}))),
         other => other?,
     };
     let person = slayarr.join(&user)?;

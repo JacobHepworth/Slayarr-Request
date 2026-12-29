@@ -57,11 +57,11 @@ const query = fields => new URLSearchParams(Object.entries(fields).filter(([, v]
 // ── What is known about the person and the library ──
 let user = '', me = null, asked = 0
 let shelf = null, shelfAt = 0
-let mine = []
+let mine = [], mineAt = 0, mining = null
 const cards = new Map()
 
 function reset(id) {
-  user = id; me = null; asked = 0; shelf = null; mine = []; cards.clear()
+  user = id; me = null; asked = 0; shelf = null; mine = []; mineAt = 0; cards.clear()
   shutDialog(); leave()
   document.querySelectorAll('.slayarr-entry').forEach(n => n.remove())
 }
@@ -80,35 +80,58 @@ const usable = () => me && !me.failed && me.setup !== false && me.enabled !== fa
 /** Every film and series that this person may see here, with its IDs elsewhere. Read from this server alone. */
 function library() {
   if (shelf && Date.now() - shelfAt < 600000) return shelf
+  const shelve = items => {
+    const by = new Map(), named = new Map(), name = i => { const [, title, year] = /^(.*?)(?:\s*\((\d{4})\))?$/.exec(plain(i.title).trim()) || []; return (i.year || year) && [i.kind, title, i.year || year].join('\n') }
+    for (const i of items) if (i.tmdb) by.set(i.kind + i.tmdb, i); else if (name(i)) named.set(name(i), i)
+    // A title that the server has no TMDB number for is known by its name and year.
+    return {items, find: i => by.get(i.kind + i.tmdb) || named.get(name(i))}
+  }
   shelfAt = Date.now()
   const who = user, load = async () => {
-    const items = [], by = new Map(), STEP = 2000
+    const items = [], STEP = 2000
     for (let start = 0; ; start += STEP) {
       const c = window.ApiClient, v = await c.getJSON(c.getUrl('Items', {userId: who, recursive: true, includeItemTypes: 'Movie,Series', fields: 'ProviderIds', enableUserData: false, enableImageTypes: 'Primary', imageTypeLimit: 1, sortBy: 'SortName', startIndex: start, limit: STEP, enableTotalRecordCount: false}))
       for (const i of v.Items) {
         const ids = Object.fromEntries(Object.entries(i.ProviderIds || {}).map(([k, id]) => [k.toLowerCase(), id]))
         const item = {local: i.Id, kind: i.Type === 'Series' ? 'series' : 'movie', title: i.Name, year: i.ProductionYear ? String(i.ProductionYear) : '', tmdb: Number(ids.tmdb) || null, imdb: ids.imdb, tvdb: ids.tvdb, tag: i.ImageTags?.Primary, words: plain(i.Name + ' ' + (i.OriginalTitle || ''))}
         items.push(item)
-        if (item.tmdb) by.set(item.kind + item.tmdb, item)
       }
-      if (v.Items.length < STEP) return {items, by}
+      if (v.Items.length < STEP) return shelve(items)
     }
   }
-  shelf = load().catch(() => { shelfAt = 0; shelf = null; return {items: [], by: new Map()} })
+  shelf = load().catch(() => { shelfAt = 0; shelf = null; return shelve([]) })
   return shelf
 }
-async function requests() {
-  mine = (await api('mine')).items
-  return mine
+/** The library for these titles. It is read again when Slayarr has just finished one that is not in it yet. */
+async function shelfFor(items) {
+  const v = await library()
+  if (Date.now() - shelfAt < 60000 || !items.some(i => i.state === 'available' && !v.find(i))) return v
+  shelf = null
+  return library()
 }
+function requests() {
+  const who = user
+  mineAt = Date.now()
+  return mining = api('mine').then(v => { if (who === user) mine = v.items; return v.items })
+}
+/** Lists can be an hour old, but what somebody asked for is known to the minute. */
+const recent = () => (Date.now() - mineAt < 60000 ? mining : requests()).catch(() => {})
 const refOf = i => i.tmdb ? `${i.kind}-t${i.tmdb}` : i.local ? `${i.kind}-j${i.local}` : `${i.kind}-s${i.id}`
 /** How far a title is, by Slayarr's word and by what stands in the library here. */
 function standing(i, here) {
   const own = here || i.here
   if (own && (i.kind === 'movie' ? i.state !== 'downloading' : !i.state)) return 'library'
-  if (!i.state && mine.some(r => r.action === 'add' && r.kind === i.kind && r.tmdb === i.tmdb && r.state === 'pending')) return 'requested'
+  const r = mine.find(r => r.action === 'add' && r.kind === i.kind && r.tmdb === i.tmdb)
+  // A request for a show is about some of its seasons only, so it does not outdo what is known about the whole.
+  if (r && (!i.state || !i.fresh && (i.kind === 'movie' || i.state === 'requested'))) {
+    if (r.state === 'pending') return i.state || 'requested'
+    if (['approved', 'downloading', 'partial', 'available'].includes(r.state)) return r.state
+  }
   return i.state || ''
 }
+/** How far a request is. A film that has arrived here is here, whatever became of the request. */
+const reached = (r, own) => own && r.action === 'add' && r.kind === 'movie' && r.state !== 'downloading' ? 'library' : r.state
+const place = own => `#/details?id=${own.local}&serverId=${window.ApiClient.serverId()}`
 
 // ── Pictures ──
 const pictures = new Map(), queue = []
@@ -147,22 +170,24 @@ function poster(frame, i, here) {
 
 // ── Cards ──
 function card(i, here, shape = 'portrait') {
-  const ref = refOf(i), state = i.ask ? (i.state === 'pending' ? 'requested' : i.state) : standing(i, here), href = address({title: ref})
+  const ref = refOf(i), state = i.ask ? reached(i, here).replace('pending', 'requested') : standing(i, here), href = address({title: ref})
   if (!i.ask) cards.set(ref, {...i, here})
   const name = shape === 'portrait' ? 'portrait' : 'overflowPortrait'
   const frame = poster(h('a', {href, className: 'cardImageContainer coveredImage cardContent slayarr-picture', ariaLabel: [i.title, i.year, STATES[state]?.[0]].filter(Boolean).join(', ')}), i, here)
   return h('div', {className: `card ${name}Card card-hoverable`, 'data-slayarr': i.ask ? null : ref},
     h('div', {className: 'cardBox cardBox-bottompadded'},
-      h('div', {className: 'cardScalable'}, h('div', {className: `cardPadder cardPadder-${name}`}, icon(i.kind === 'series' ? 'tv' : 'movie', 'cardImageIcon')), frame, state && pill(state)),
+      h('div', {className: 'cardScalable'}, h('div', {className: `cardPadder cardPadder-${name}`}, icon(i.kind === 'series' ? 'tv' : 'movie', 'cardImageIcon')), frame, state && pill(state),
+        here && h('a', {href: place(here), className: 'paper-icon-button-light emby-button slayarr-open', title: 'Open in library', ariaLabel: `Open ${i.title} in library`}, icon('play_arrow'))),
       h('div', {className: 'cardText cardTextCentered cardText-first'}, h('bdi', {}, h('a', {href, className: 'textActionButton', title: i.title, tabIndex: -1}, i.title))),
       h('div', {className: 'cardText cardTextCentered cardText-secondary'}, h('bdi', {}, [i.year, i.kind === 'series' ? 'Show' : 'Movie'].filter(Boolean).join(' · ')))))
 }
-const cardsFor = async (items, shape) => { const {by} = await library(); return items.map(i => card(i, by.get(i.kind + i.tmdb), shape)) }
+const cardsFor = async (items, shape) => { const [{find}] = await Promise.all([shelfFor(items), recent()]); return items.map(i => card(i, find(i), shape)) }
 /** Shows a title's new state wherever its card is. */
 function restate(kind, tmdb, state) {
   const ref = `${kind}-t${tmdb}`, known = cards.get(ref)
   if (!known) return
   known.state = state
+  known.fresh = true
   for (const n of document.querySelectorAll(`[data-slayarr="${ref}"] .cardScalable`)) {
     n.querySelector('.slayarr-pill')?.remove()
     const now = standing(known, known.here)
@@ -275,24 +300,24 @@ const views = {
     return pages(page => api('library?' + query({kind, page})), ['Nothing here', 'Slayarr follows no titles of this kind.']).then(nodes => [tabs, ...nodes])
   },
   async mine() {
-    const items = await requests(), {by} = await library()
+    const items = await requests(), {find} = await shelfFor(items)
     if (!items.length) return message('No requests yet', 'Find a movie or show above and ask for it.')
-    return h('div', {className: 'padded-left padded-right slayarr-list'}, items.map(r => entry(r, by.get(r.kind + r.tmdb))))
+    return h('div', {className: 'padded-left padded-right slayarr-list'}, items.map(r => entry(r, find(r))))
   },
   /** First what is here, from this server and from Slayarr's own database. TMDB answers only when that finds nothing, or when asked to. */
   async search(q) {
-    const now = turn, words = plain(q).split(/\s+/).filter(Boolean), {items, by} = await library()
+    const now = turn, words = plain(q).split(/\s+/).filter(Boolean), [{items, find}] = await Promise.all([library(), recent()])
     const starts = i => i.words.startsWith(words[0]) ? 0 : 1
     const found = items.filter(i => words.every(w => i.words.includes(w))).sort((a, b) => starts(a) - starts(b)).slice(0, 60)
-    const has = new Set(found.map(refOf))
+    const has = new Set(found.map(refOf)), at = i => refOf(find(i) || i)
     let followed = []
     try { followed = (await api('library?' + query({q, page: 1}))).items } catch { /* this server's library is still there */ }
     if (now !== turn) return
-    const states = new Map(followed.map(i => [refOf(i), i]))
-    const local = [...found.map(i => card({...i, ...states.get(refOf(i)), title: i.title}, i, 'portrait')), ...followed.filter(i => !has.has(refOf(i))).map(i => card(i, by.get(i.kind + i.tmdb), 'portrait'))]
-    followed.forEach(i => has.add(refOf(i)))
+    const states = new Map(followed.map(i => [at(i), i]))
+    const local = [...found.map(i => card({...i, ...states.get(refOf(i)), title: i.title}, i, 'portrait')), ...followed.filter(i => !has.has(at(i))).map(i => card(i, find(i), 'portrait'))]
+    followed.forEach(i => has.add(at(i)))
     const rest = h('div', {className: 'slayarr-rest'}), further = () => fill(rest, async () => {
-      const all = (await api('search?' + query({q}))).items.filter(i => !has.has(refOf(i)))
+      const all = (await api('search?' + query({q}))).items.filter(i => !has.has(at(i)))
       if (!all.length) return message(local.length ? 'No other titles' : 'No matches', 'Check the spelling, or try the original title.')
       const box = grid()
       box.append(...await cardsFor(all, 'portrait'))
@@ -313,7 +338,8 @@ function wish(r) {
   return [what, part, new Date(r.created * 1000).toLocaleDateString()].filter(Boolean).join(' · ')
 }
 function entry(r, own) {
-  const href = address({title: refOf({...r, id: r.item})}), side = h('div', {className: 'slayarr-side'}, pill(r.state, r.state === 'approved' ? 'Approved' : ''))
+  const href = address({title: refOf({...r, id: r.item})}), state = reached(r, own), side = h('div', {className: 'slayarr-side'}, pill(state, state === 'approved' ? 'Approved' : ''))
+  if (own) side.append(h('a', {href: place(own), className: 'raised emby-button'}, icon('play_arrow'), h('span', {}, 'Open in library')))
   if (r.state === 'pending') side.append(button('Withdraw', () => window.Dashboard.confirm(`Withdraw the request for “${r.title}”?`, 'Withdraw Request', async yes => {
     if (!yes) return
     try {
@@ -348,7 +374,7 @@ function draw(q, view) {
   window.scrollTo(0, 0)
   page.field.closest('.searchFields').hidden = Boolean(me && !usable())
   if (!me) return box.replaceChildren(spinner())
-  if (me.setup === false) return box.replaceChildren(message('Requests are not set up yet', 'Enter Slayarr’s address and request key in the settings of the Slayarr Requests plugin.'))
+  if (me.setup === false) return box.replaceChildren(message('Requests are not set up yet', 'Enter Slayarr’s address and request key in the settings of the Slayarr Requests plugin. Until then, only administrators see this tab.', me.admin && button('Open settings', () => { location.hash = '#/configurationpage?name=SlayarrRequests' })))
   if (me.enabled === false) return box.replaceChildren(message('Your account for requests is closed', 'An administrator can open it again in Slayarr.'))
   if (me.failed) return box.replaceChildren(message('Requests are not available', me.failed, button('Try again', meet)))
   if (q) return fill(box, () => views.search(q))
@@ -392,17 +418,22 @@ const kindName = ref => ref.startsWith('series') ? 'Show' : 'Movie'
 const parse = ref => { const m = /^(movie|series)-([tsj])(\w+)$/.exec(ref || ''); return m && {kind: m[1], by: m[2], id: m[3]} }
 /** Everything about one title, from the nearest source that has it. */
 async function look(ref) {
-  const {kind, by, id} = parse(ref), {items, by: index} = await library()
-  const own = by === 't' ? index.get(kind + id) : by === 'j' ? items.find(i => i.local === id) : null
-  let known = cards.get(ref)
-  if (own && !known?.id) known = (await api('library?' + query({kind, q: own.title, page: 1}))).items.find(i => i.tmdb && i.tmdb === own.tmdb) || known
+  const {kind, by, id} = parse(ref), {items, find} = await library()
+  let known = cards.get(ref), own = by === 'j' ? items.find(i => i.local === id) : by === 't' ? find({...known, kind, tmdb: Number(id)}) : known?.here
+  const tmdb = by === 't' ? Number(id) : own?.tmdb, name = known?.title || own?.title
+  // Slayarr may have taken it up since the list was made. This asks its database, not TMDB.
+  if (name && !known?.id) known = (await api('library?' + query({kind, q: name, page: 1}))).items.find(i => i.tmdb && i.tmdb === tmdb) || known
   const number = by === 's' ? id : known?.id
   let t
   if (number) t = await api('title?' + query({kind, id: number}))
   else if (kind === 'movie' && known?.summary) t = known
-  else if (kind === 'movie' && own) t = {...own, id: null, state: ''}
-  else if (by === 't' || own?.tmdb || own?.imdb || own?.tvdb) t = await api('title?' + query(own ? {kind, tmdb: own.tmdb, imdb: own.imdb, tvdb: own.tvdb} : {kind, tmdb: id}))
+  else if (kind === 'movie' && own) t = {...own, tmdb, id: null, state: ''}
+  else if (by === 't' || own?.tmdb || own?.imdb || own?.tvdb) t = await api('title?' + query(own ? {kind, tmdb, imdb: own.imdb, tvdb: own.tvdb} : {kind, tmdb: id}))
   else t = {...own, seasons: []}
+  // A show in Slayarr says of its seasons alone that somebody asked for them.
+  if (!t.state && t.seasons?.some(s => s.state === 'requested')) t = {...t, state: 'requested'}
+  if (number) t = {...t, fresh: true}
+  own ||= find(t)
   if (!own) return {...t, here: null}
   const c = window.ApiClient, item = await c.getItem(user, own.local)
   const seasons = kind === 'series' ? (await c.getSeasons(own.local, {userId: user})).Items.filter(s => s.LocationType !== 'Virtual').map(s => s.IndexNumber) : []
@@ -419,7 +450,9 @@ async function openTitle(ref) {
   popup(known?.title || kindName(ref), spinner())
   try {
     const t = await look(ref)
-    if (open === ref) drawTitle(t)
+    if (open !== ref) return
+    drawTitle(t)
+    if (t.fresh && t.state) restate(t.kind, t.tmdb, t.state)
   } catch (e) {
     if (open === ref) popup(known?.title || kindName(ref), message('This did not work', e.message, button('Try again', () => openTitle(ref))))
   }
@@ -432,7 +465,7 @@ function about(t, state) {
 function drawTitle(t) {
   const state = standing(t, t.here), films = t.kind === 'movie', files = films ? Boolean(t.id && t.quality) : (t.seasons || []).some(s => s.files)
   const does = h('div', {className: 'slayarr-does'})
-  if (t.here && open !== 'detail') does.append(h('a', {href: `#/details?id=${t.here.local}&serverId=${window.ApiClient.serverId()}`, className: 'raised emby-button', onclick: shutDialog}, icon('play_arrow'), h('span', {}, 'Open in library')))
+  if (t.here && open !== 'detail') does.append(h('a', {href: place(t.here), className: 'raised button-submit emby-button', onclick: shutDialog}, icon('play_arrow'), h('span', {}, 'Open in library')))
   if (files) does.append(button('Report a problem', () => report(t, 'video'), '', 'flag'), button('Ask for better quality', () => report(t, 'quality'), '', 'high_quality'))
   const nodes = [about(t, state), does.children.length ? does : null]
   if (films) { if (!state && t.tmdb) nodes.push(askForm(t, () => ({action: 'add', kind: 'movie', tmdb: t.tmdb}))) } else nodes.push(seasonsForm(t))
@@ -601,9 +634,9 @@ function tick() {
     return
   }
   outside = 0
-  if (!me ? !asked : me.failed && Date.now() - asked > 60000) return void meet()
+  if (!me ? !asked : (me.failed || me.setup === false) && Date.now() - asked > 60000) return void meet()
   // Somebody who cannot ask for anything gets no tab. An administrator sees what is missing.
-  if (usable() || me?.failed) { links(); if (usable()) detail() }
+  if (usable() || me?.failed || me?.setup === false && me.admin) { links(); if (usable()) detail() }
   if (here()) {
     const host = document.getElementById('fallbackPage')
     if (host && page?.isConnected !== true) enter(host)

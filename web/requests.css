@@ -31,6 +31,8 @@
 .slayarr-pill::before { content: ''; width: .55em; height: .55em; border-radius: 50%; background: var(--tone) }
 .slayarr-good { --tone: var(--good) } .slayarr-busy { --tone: var(--busy) } .slayarr-wait { --tone: var(--wait) } .slayarr-bad { --tone: var(--bad) }
 .cardScalable > .slayarr-pill { position: absolute; left: .5em; bottom: .5em; max-width: calc(100% - 1em); box-sizing: border-box; overflow: hidden; pointer-events: none }
+.slayarr-open { position: absolute; right: .3em; top: .3em; margin: 0; border-radius: 50%; color: var(--jf-palette-text-primary, inherit); background: var(--jf-palette-background-paper, rgba(32, 32, 32, .95)) }
+.slayarr-open:is(:hover, :focus-visible) { color: var(--busy) }
 .slayarr-dialog .slayarr-pill { border: 1px solid var(--line) }
 
 .slayarr-entry-row { display: flex; align-items: center; gap: 1em; padding: .7em 0 }

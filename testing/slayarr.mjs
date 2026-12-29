@@ -1,9 +1,19 @@
 // Fills a fresh Slayarr: Sintel and a season of Caminandes with files, Spring wanted, and a new request key.
 import fs from 'node:fs'
 const base = 'http://slayarr:7879', key = 'fixture-key-000001'
+// The first call creates the administrator with the access token as its code. A Slayarr from before there were accounts takes the token itself.
+const admin = {username: 'keeper', password: 'open film fixture'}, token = 'fixture-token-0001'
+let identity
+const post = (route, data, headers = {}) => fetch(base + '/' + route, {method: 'POST', headers: {'X-Slayarr': '1', ...headers}, body: new URLSearchParams(data)})
+async function enter() {
+  for (const [route, data] of [['login', admin], ['setup', {...admin, again: admin.password, code: token}]]) {
+    const res = await post(route, data), cookie = res.headers.getSetCookie().find(c => c.startsWith('SlayarrAuth='))
+    if (res.ok && cookie) return {Cookie: cookie.split(';')[0]}
+  }
+  return {'X-Slayarr-Token': token}
+}
 export async function slayarr(route, data = {}) {
-  const res = await fetch(base + '/' + route, {method: 'POST', headers: {'X-Slayarr': '1', 'X-Slayarr-Token': 'fixture-token-0001'}, body: new URLSearchParams(data)})
-  const v = await res.json()
+  const res = await post(route, data, identity ??= await enter()), v = await res.json()
   if (!res.ok) throw Error(route + ': ' + v.error)
   return v
 }

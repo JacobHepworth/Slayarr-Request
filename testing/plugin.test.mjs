@@ -122,3 +122,13 @@ test('without TMDB the library still works', async () => {
     assert.equal((await ask(anna, 'GET', 'library?q=sintel')).items.length, 1)
   } finally { await tmdb.up() }
 })
+
+test('without settings, an administrator hears what is missing', async () => {
+  const save = v => call(base, 'POST', `/Plugins/${PLUGIN}/Configuration`, v, admin.token), {body: kept} = await call(base, 'GET', `/Plugins/${PLUGIN}/Configuration`, undefined, admin.token)
+  await save({SlayarrUrl: '', RequestKey: ''})
+  try {
+    assert.deepEqual([await ask(admin, 'GET', 'me'), await ask(anna, 'GET', 'me')], [{setup: false, admin: true}, {setup: false, admin: false}])
+    await ask(anna, 'GET', 'mine', undefined, 503)
+  } finally { await save(kept) }
+  assert.equal((await ask(anna, 'GET', 'me')).enabled, true)
+})

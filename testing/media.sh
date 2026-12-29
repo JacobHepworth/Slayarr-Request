@@ -8,6 +8,8 @@ nfo() { printf '<?xml version="1.0" encoding="utf-8"?>\n<%s><title>%s</title><ye
 cd /media/films || exit 1
 make "movies/Sintel (2010)/Sintel (2010).mp4"; nfo "movies/Sintel (2010)/movie.nfo" movie Sintel 2010 "A girl looks for her dragon." 101
 make "movies/Big Buck Bunny (2008)/Big Buck Bunny (2008).mp4"; nfo "movies/Big Buck Bunny (2008)/movie.nfo" movie "Big Buck Bunny" 2008 "A rabbit has had enough." 104
+# This one has no numbers of other sites, only its name and year.
+make "movies/Charge (2022)/Charge (2022).mp4"
 make "shows/Caminandes (2013)/Season 01/Caminandes S01E01.mp4"; make "shows/Caminandes (2013)/Season 01/Caminandes S01E02.mp4"
 nfo "shows/Caminandes (2013)/tvshow.nfo" tvshow Caminandes 2013 "A llama against a fence." 201
 for n in "movies/Sintel (2010)/poster" "movies/Big Buck Bunny (2008)/poster" "shows/Caminandes (2013)/poster"; do

@@ -1,9 +1,10 @@
 # Slayarr Requests
 
-Adds a **Requests** tab to Ferrofin and Jellyfin. People search for movies and shows there, ask [Slayarr](../Slayarr) for them and follow what happens. You decide about the requests in Slayarr.
+Adds a **Requests** tab to Ferrofin and Jellyfin. People search for movies and shows there, ask Slayarr for them and follow what happens. You decide about the requests in Slayarr.
 
 - Ask for a movie, or for single seasons of a show, with a note.
 - See what is requested, wanted, downloading, partly available or in the library, and read the administrator's reply.
+- Open what is in the library straight from its card, its request or its description.
 - Withdraw a request that is still waiting.
 - Report a broken file or ask for better quality, from the Requests tab or from the page of a movie, show, season or episode.
 
@@ -13,18 +14,22 @@ It uses the web client's own styles, so it follows the chosen theme, and it work
 
 1. **This server's library.** Search looks here first, and pictures of titles you own come from here.
 2. **Slayarr's database**, for everything Slayarr already follows, and for requests.
-3. **TMDB, through Slayarr**, only when nothing local matches, when somebody presses *Search all movies and shows*, or to show the lists of trending and popular titles, each when it scrolls into view, and titles that are not in Slayarr. The plugin remembers these answers for an hour in memory. Browsers keep posters for a week.
+3. **TMDB, through Slayarr**, only when nothing local matches, when somebody presses *Search all movies and shows*, or to show the lists of trending and popular titles, each when it scrolls into view, and titles that are not in Slayarr. The plugin remembers these answers for an hour in memory, so a title that somebody else asked for in Slayarr itself can show its old status that long. Your own requests are up to date within a minute, and opening a title asks Slayarr's database again. Browsers keep posters for a week.
 
 Without TMDB, the library, requests and reports keep working.
 
 ## Install
 
-You need a Slayarr with the request API. In Slayarr, open **Requests**, then **Request Settings**, and choose **Generate Request Key**.
+You need a Slayarr with the request API. In Slayarr, open **Requests**, then **Request Settings**, and choose **Generate Request Key**. Until the plugin has this key, only administrators see the tab, and it says what is missing.
 
 ### Ferrofin 1.6.0 or 1.6.3
 
-1. Build the plugin: `docker build -f ferrofin/Dockerfile --output dist/ferrofin .`
-2. Copy `dist/ferrofin/5b0f6c1e-3d4a-4c57-9a52-7f1e2d9c8b30.wasm` to the folder `plugins` in Ferrofin's data folder (`/data/plugins` in the container).
+1. In the dashboard, open **Plugins → Repositories** and add this address:
+
+   ```
+   https://raw.githubusercontent.com/JacobHepworth/Slayarr-Request/manifests/ferrofin.json
+   ```
+2. Install **Slayarr Requests** from the catalogue.
 3. Ferrofin keeps plugins out of your private network. Allow this one by setting this environment variable. If it already names other plugins, add this one to them.
 
    ```
@@ -34,11 +39,19 @@ You need a Slayarr with the request API. In Slayarr, open **Requests**, then **R
 
 The plugin declares no internet addresses, so Ferrofin lets it reach nothing on the internet.
 
+To install by hand, put the `.wasm` file of the [latest release](https://github.com/JacobHepworth/Slayarr-Request/releases/latest) in the folder `plugins` in Ferrofin's data folder (`/data/plugins` in the container) instead of steps 1 and 2.
+
 ### Jellyfin 12.4
 
-1. Build the plugin: `docker build -f jellyfin/Dockerfile --output dist/jellyfin .`
-2. Copy the folder `dist/jellyfin/SlayarrRequests` to the folder `plugins` in Jellyfin's configuration folder (`/config/plugins` in the container).
+1. In the dashboard, open **Plugins → Repositories** and add this address:
+
+   ```
+   https://raw.githubusercontent.com/JacobHepworth/Slayarr-Request/manifests/jellyfin.json
+   ```
+2. Install **Slayarr Requests** from the catalogue.
 3. Restart Jellyfin.
+
+To install by hand, unpack the `.zip` file of the [latest release](https://github.com/JacobHepworth/Slayarr-Request/releases/latest) into a new folder `plugins/SlayarrRequests` in Jellyfin's configuration folder (`/config/plugins/SlayarrRequests` in the container) and restart.
 
 ### Both
 
@@ -53,11 +66,16 @@ The request key stays on the server: browsers talk to the plugin, and the plugin
 | `web/` | The page, its styles and the settings page, shared by both plugins |
 | `ferrofin/` | The WebAssembly plugin, in Rust |
 | `jellyfin/` | The .NET plugin |
+| `release/` | What the release workflow uses to fill the plugin catalogues |
 | `testing/` | A household in Docker without internet: both servers, Slayarr, and a stand-in for TMDB |
 
 `bash testing/run.sh ferrofin` and `bash testing/run.sh jellyfin` build a plugin, test it in a fresh server and leave that running to look at. Add `swap` to put only a new build into the running one. `bash testing/run.sh down` removes everything. The tests need a local Slayarr image, by default `slayarr-api:candidate`; name another in `SLAYARR_IMAGE`. `FERROFIN_IMAGE` chooses another Ferrofin.
 
 Both plugins offer the same addresses, and `testing/plugin.test.mjs` runs against both. Raise the version in `ferrofin/Cargo.toml`, `jellyfin/SlayarrRequests.csproj` and `jellyfin/meta.json` together: browsers load a new page when it changes.
+
+To build a plugin alone, run `docker build -f ferrofin/Dockerfile --output dist/ferrofin .` or `docker build -f jellyfin/Dockerfile --output dist/jellyfin .`.
+
+To publish a version, raise it as above, describe it in `changelog` in `jellyfin/meta.json`, commit, and push a tag such as `v1.2.3`. GitHub then builds both plugins, publishes the release and adds it to the catalogues on the branch `manifests`.
 
 ## Licence and credits
 
