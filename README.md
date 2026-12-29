@@ -6,7 +6,7 @@ Adds a **Requests** tab to Ferrofin and Jellyfin. People search for movies and s
 - See what is requested, wanted, partly available or in the library, how far a download or an upgrade is, and read the administrator's reply.
 - Open what is in the library straight from its card, its request or its description.
 - Withdraw a request that is still waiting.
-- Report a broken file or ask for better quality, from the Requests tab or from the page of a movie, show, season or episode.
+- Report a broken file or ask for better quality, from the Requests tab or from the page of a movie, show, season or episode. With Slayarr 0.7.15, this also works for titles that Slayarr does not have yet: it adds them when the request is approved.
 
 It uses the web client's own styles, so it follows the chosen theme, and it works in the modern and the older layout and on phones. Apps that do not show the web client, such as those for TVs, have no Requests tab.
 
@@ -29,11 +29,13 @@ The titles are the open movies of the Blender Foundation and Blender Studio, wit
 2. **Slayarr's database**, for everything Slayarr already follows, and for requests.
 3. **TMDB, through Slayarr**, only when nothing local matches, when somebody presses *Search all movies and shows*, or to show the lists of trending and popular titles, each when it scrolls into view, and titles that are not in Slayarr. The plugin remembers these answers for an hour in memory, so a title that somebody else asked for in Slayarr itself can show its old status that long. Your own requests are up to date within a minute, and opening a title asks Slayarr's database again. Browsers keep posters for a week.
 
+When the limit for lookups at TMDB is reached, the page says so and how long to wait. With Slayarr 0.7.15, you can also limit how many movies and seasons each person may ask for, and how many lookups at TMDB they may cause in an hour: in Slayarr under **Requests → Request Settings**, or for one person under **Users**.
+
 Without TMDB, the library, requests and reports keep working.
 
 ## Install
 
-You need a Slayarr with the request API. Progress in percent needs Slayarr 0.7.14. In Slayarr, open **Requests**, then **Request Settings**, and choose **Generate Request Key**. Until the plugin has this key, only administrators see the tab, and it says what is missing.
+You need a Slayarr with the request API. Progress in percent needs Slayarr 0.7.14, and limits for each person need 0.7.15. In Slayarr, open **Requests**, then **Request Settings**, and choose **Generate Request Key**. Until the plugin has this key, only administrators see the tab, and it says what is missing.
 
 ### Ferrofin 1.6.0 or 1.6.3
 

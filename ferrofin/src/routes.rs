@@ -64,9 +64,10 @@ fn route(request: &PluginRequest) -> Result<Answer, Fault> {
     let query = |names: &[&str]| pick(&request.query, names);
     let v = match (method, &path[..]) {
         // These can reach TMDB, so an answer counts for an hour.
-        ("GET", ["search"]) => kept(&slayarr, "search", query(&["q"]))?,
-        ("GET", ["discover"]) => kept(&slayarr, "discover", query(&["mode", "page"]))?,
-        ("GET", ["title"]) => title(&slayarr, query(&["kind", "id", "tmdb", "imdb", "tvdb"]))?,
+        ("GET", ["search"]) => kept(&slayarr, &user, "search", query(&["q"]), |_| true)?,
+        ("GET", ["discover"]) => kept(&slayarr, &user, "discover", query(&["mode", "page"]), |_| true)?,
+        // A title in the library comes from Slayarr's own database and is always current.
+        ("GET", ["title"]) => kept(&slayarr, &user, "title", query(&["kind", "id", "tmdb", "imdb", "tvdb"]), |v| v["id"].is_null())?,
         ("GET", ["library"]) => slayarr.json("GET", &format!("/library?{}", query(&["kind", "q", "page"])), None)?,
         ("GET", ["mine"]) => mine()?,
         // Read every few seconds while somebody watches, and never remembered.
@@ -121,23 +122,14 @@ fn again(slayarr: &Slayarr, user: &str, act: impl Fn() -> Result<Value, Fault>) 
         other => other,
     }
 }
-fn kept(slayarr: &Slayarr, route: &str, query: String) -> Result<Value, Fault> {
+/// An answer is remembered for everybody. Slayarr hears who asks, because each person has a limit of their own.
+fn kept(slayarr: &Slayarr, user: &str, route: &str, query: String, lasting: impl Fn(&Value) -> bool) -> Result<Value, Fault> {
     let key = format!("{route}?{query}");
     if let Some(v) = memory::answer(&key) {
         return Ok(v);
     }
-    let v = slayarr.json("GET", &format!("/{key}"), None)?;
-    memory::keep(key, &v);
-    Ok(v)
-}
-/// A title in the library comes from Slayarr's own database and is always current. Others come from TMDB.
-fn title(slayarr: &Slayarr, query: String) -> Result<Value, Fault> {
-    let key = format!("title?{query}");
-    if let Some(v) = memory::answer(&key) {
-        return Ok(v);
-    }
-    let v = slayarr.json("GET", &format!("/{key}"), None)?;
-    if v["id"].is_null() {
+    let v = again(slayarr, user, || slayarr.json("GET", &format!("/{key}&user={user}"), None))?;
+    if lasting(&v) {
         memory::keep(key, &v);
     }
     Ok(v)

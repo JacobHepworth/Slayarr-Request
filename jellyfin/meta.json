@@ -1,6 +1,6 @@
 {
   "category": "General",
-  "changelog": "First public release: a Requests tab to search, ask for movies and seasons, follow requests and the progress of their downloads and upgrades, open what is in the library, and report problems.",
+  "changelog": "Says how long to wait when the limit for lookups at TMDB is reached, and follows the limits that Slayarr 0.7.15 can set for each person. Problems and better quality can also be asked for when Slayarr does not have a title yet.",
   "description": "Adds a Requests tab where people ask Slayarr for movies and shows, report broken files and ask for better quality.",
   "guid": "5b0f6c1e-3d4a-4c57-9a52-7f1e2d9c8b30",
   "name": "Slayarr Requests",
@@ -8,7 +8,7 @@
   "owner": "jacobhepworth",
   "targetAbi": "12.4.0.0",
   "timestamp": "2026-12-29T00:00:00Z",
-  "version": "0.1.0.0",
+  "version": "0.1.1.0",
   "status": "Active",
   "autoUpdate": true,
   "assemblies": ["SlayarrRequests.dll"]

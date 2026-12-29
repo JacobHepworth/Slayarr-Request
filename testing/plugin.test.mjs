@@ -13,7 +13,7 @@ const ask = async (who, method, path, body, status = 200) => {
   assert.equal(r.status, status, `${method} ${path}: ${JSON.stringify(r.body)}`)
   return r.body
 }
-const tmdb = {calls: async () => (await fetch('http://localhost')).json(), clear: () => fetch('http://localhost', {method: 'DELETE'}), down: () => fetch('http://localhost/down', {method: 'POST'}), up: () => fetch('http://localhost/up', {method: 'POST'})}
+const tmdb = {calls: async () => (await fetch('http://localhost')).json(), clear: () => fetch('http://localhost', {method: 'DELETE'}), down: () => fetch('http://localhost/down', {method: 'POST'}), full: () => fetch('http://localhost/full', {method: 'POST'}), up: () => fetch('http://localhost/up', {method: 'POST'})}
 /** What TMDB was asked while `act` ran. */
 async function traffic(act) { await tmdb.clear(); await act(); return tmdb.calls() }
 
@@ -90,7 +90,9 @@ test('seasons, repairs and better quality reach Slayarr', async () => {
   assert.deepEqual([fix.season, fix.episode, fix.problem], [1, 2, 'audio'])
   const better = await ask(anna, 'POST', 'ask', {action: 'upgrade', kind: 'movie', tmdb: 101, profile: 2160}, 201)
   assert.deepEqual([better.action, better.profile], ['upgrade', 2160])
-  await ask(anna, 'POST', 'ask', {action: 'fix', kind: 'movie', tmdb: 104, problem: 'video'}, 404)
+  // Slayarr does not have this one yet. The request brings it.
+  const foreign = await ask(anna, 'POST', 'ask', {action: 'fix', kind: 'movie', tmdb: 104, problem: 'video'}, 201)
+  assert.deepEqual([foreign.title, foreign.item, foreign.state], ['Big Buck Bunny', null, 'pending'])
   await ask(anna, 'POST', 'ask', undefined, 400)
 })
 
@@ -125,6 +127,24 @@ test('approval, a reply and a closed account show at once', async () => {
   await ask(ben, 'GET', 'mine')
 })
 
+test('each person has limits of their own, set in Slayarr', async () => {
+  const send = (who, method, path, body) => call(base, method, at + path, body, who.token)
+  await slayarr('save-request-defaults', {limit_lookups: 1})
+  try {
+    // One search needs two lookups.
+    const refused = await send(anna, 'GET', 'search?q=coffee')
+    assert.equal(refused.status, 429)
+    assert.match(refused.body.error, /used all your lookups.*wait/)
+    await ask(anna, 'GET', 'library')
+    await slayarr('save-request-defaults', {limit_lookups: '', limit_movies: 1})
+    const mine = await ask(anna, 'GET', 'mine')
+    assert.deepEqual([mine.limits.days, mine.limits.movies.limit], [7, 1])
+    if (!mine.limits.movies.used) await ask(anna, 'POST', 'ask', {action: 'add', kind: 'movie', tmdb: 112}, 201)
+    assert.match((await ask(anna, 'POST', 'ask', {action: 'add', kind: 'movie', tmdb: 113}, 429)).error, /1 movie in 7 days.*try again in 7 days/)
+    assert.equal((await send(anna, 'GET', 'search?q=coffee')).status, 200)
+  } finally { await slayarr('save-request-defaults', {limit_lookups: '', limit_movies: ''}) }
+})
+
 test('strange addresses lead nowhere', async () => {
   for (const path of ['poster/..%2Fmine', 'poster/x.svg', 'poster/a%2Fb.png', 'users', 'status']) await ask(anna, 'GET', path, undefined, 404)
   await ask(anna, 'DELETE', 'ask/1x', undefined, 404)
@@ -148,4 +168,19 @@ test('without settings, an administrator hears what is missing', async () => {
     await ask(anna, 'GET', 'mine', undefined, 503)
   } finally { await save(kept) }
   assert.equal((await ask(anna, 'GET', 'me')).enabled, true)
+})
+
+// Slayarr leaves TMDB alone for a while afterwards, so this comes last.
+test('when TMDB has had enough, people hear how long to wait', async () => {
+  await new Promise(r => setTimeout(r, 62000))
+  await tmdb.full()
+  try {
+    for (const who of [anna, ben]) {
+      const res = await fetch(base + at + 'search?q=enough', {headers: {Authorization: `MediaBrowser Client="Test", Device="Test", DeviceId="limits", Version="1", Token="${who.token}"`}})
+      assert.equal(res.status, 503)
+      assert.match((await res.json()).error, /^The limit for lookups at TMDB has been reached. Please wait and try again in (20|21) minutes.$/)
+      assert.ok(Number(res.headers.get('Retry-After')) > 1100)
+    }
+    assert.equal((await ask(anna, 'GET', 'library?q=sintel')).items.length, 1)
+  } finally { await tmdb.up() }
 })

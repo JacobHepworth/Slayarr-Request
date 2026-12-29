@@ -57,8 +57,8 @@ async function request(path, {method = 'GET', body} = {}) {
   let text
   try { text = (await res.json()).error } catch { /* not from this plugin */ }
   const wait = Number(res.headers.get('Retry-After')) || 0
-  // Slayarr keeps to TMDB's limits, and says for how long.
-  if (res.status === 503 && wait) text = `New titles cannot be looked up right now. Try again in ${count(Math.ceil(wait / 60), 'minute')}.`
+  // Slayarr keeps to TMDB's limits, and says for how long. An older one says it in seconds.
+  if (res.status === 503 && wait && !/try again in/i.test(text)) text = /budget|rate limit/i.test(text) ? `The limit for lookups at TMDB has been reached. Please wait and try again in ${count(Math.ceil(wait / 60), 'minute')}.` : `New titles cannot be looked up right now. Try again in ${count(Math.ceil(wait / 60), 'minute')}.`
   throw new Refused(res.status, text || `The request failed (HTTP ${res.status}).`, wait)
 }
 /** Pictures wait while somebody waits for an answer. */
@@ -73,12 +73,14 @@ const query = fields => new URLSearchParams(Object.entries(fields).filter(([, v]
 let user = '', me = null, asked = 0
 let shelf = null, shelfAt = 0
 let mine = [], mineAt = 0, mining = null
+/** What the person may ask for, and has. An older Slayarr has no limits. */
+let limits = null
 /** What is on its way, by title. An older Slayarr cannot say it. */
 let coming = new Map(), followed = 0, following = false, silent = false
 const cards = new Map()
 
 function reset(id) {
-  user = id; me = null; asked = 0; shelf = null; mine = []; mineAt = 0; cards.clear(); coming = new Map(); followed = 0; silent = false
+  user = id; me = null; asked = 0; shelf = null; mine = []; mineAt = 0; limits = null; cards.clear(); coming = new Map(); followed = 0; silent = false
   shutDialog(); leave()
   document.querySelectorAll('.slayarr-entry').forEach(n => n.remove())
 }
@@ -129,7 +131,7 @@ async function shelfFor(items) {
 function requests() {
   const who = user
   mineAt = Date.now()
-  return mining = api('mine').then(v => { if (who === user) mine = v.items; return v.items })
+  return mining = api('mine').then(v => { if (who === user) { mine = v.items; limits = v.limits }; return v.items })
 }
 /** Lists can be an hour old, but what somebody asked for is known to the minute. */
 const recent = () => (Date.now() - mineAt < 60000 ? mining : requests()).catch(() => {})
@@ -274,6 +276,7 @@ function leave() {
 }
 const content = () => page.querySelector('.slayarr-content')
 const message = (title, text, ...more) => h('div', {className: 'padded-left padded-right slayarr-message'}, h('h2', {}, title), text && h('p', {}, text), ...more)
+const failed = e => e.wait ? 'Please wait' : 'This did not work'
 const spinner = () => h('div', {className: 'slayarr-spinner', role: 'progressbar', ariaLabel: 'Loading'})
 /** Fills a part of the page and says there what went wrong. */
 async function fill(box, act) {
@@ -283,7 +286,7 @@ async function fill(box, act) {
     const nodes = [await act()].flat()
     if (now === turn) box.replaceChildren(...nodes.filter(Boolean))
   } catch (e) {
-    if (now === turn) box.replaceChildren(message('This did not work', e.message, button('Try again', () => fill(box, act))))
+    if (now === turn) box.replaceChildren(message(failed(e), e.message, button('Try again', () => fill(box, act))))
   }
 }
 const heading = (text, href) => h('div', {className: 'sectionTitleContainer sectionTitleContainer-cards padded-left padded-right'},
@@ -339,8 +342,10 @@ const views = {
   },
   async mine() {
     const items = await requests(), {find} = await shelfFor(items)
-    if (!items.length) return message('No requests yet', 'Find a movie or show above and ask for it.')
-    return h('div', {className: 'padded-left padded-right slayarr-list'}, items.map(r => entry(r, find(r))))
+    const used = ['movies', 'seasons'].filter(k => limits?.[k]).map(k => `${limits[k].used} of ${limits[k].limit} ${k}`)
+    const spent = used.length ? h('p', {className: 'padded-left padded-right secondary'}, `Asked for in the last ${limits.days === 1 ? 'day' : limits.days + ' days'}: ${used.join(', ')}`) : null
+    if (!items.length) return [spent, message('No requests yet', 'Find a movie or show above and ask for it.')]
+    return [spent, h('div', {className: 'padded-left padded-right slayarr-list'}, items.map(r => entry(r, find(r))))]
   },
   /** First what is here, from this server and from Slayarr's own database. TMDB answers only when that finds nothing, or when asked to. */
   async search(q) {
@@ -492,7 +497,7 @@ async function openTitle(ref) {
     drawTitle(t)
     if (t.fresh && t.state) restate(t, t.state)
   } catch (e) {
-    if (open === ref) popup(known?.title || kindName(ref), message('This did not work', e.message, button('Try again', () => openTitle(ref))))
+    if (open === ref) popup(known?.title || kindName(ref), message(failed(e), e.message, button('Try again', () => openTitle(ref))))
   }
 }
 function about(t) {
@@ -501,8 +506,10 @@ function about(t) {
   return h('div', {className: 'slayarr-about'}, poster(h('div', {className: 'slayarr-poster'}, icon(t.kind === 'series' ? 'tv' : 'movie')), t, t.here),
     h('div', {}, h('div', {className: 'secondary'}, facts), live(mark), h('p', {}, t.summary || 'There is no description.')))
 }
+/** Whether there are files of a season, by Slayarr's word, or by this library's for a show that Slayarr does not have. */
+const filed = (t, s) => s.files || !t.id && t.held?.has(s.season)
 function drawTitle(t) {
-  const state = standing(t, t.here), films = t.kind === 'movie', files = films ? Boolean(t.id && t.quality) : (t.seasons || []).some(s => s.files)
+  const state = standing(t, t.here), films = t.kind === 'movie', files = films ? Boolean(t.id ? t.quality : t.here && (t.tmdb || t.imdb)) : (t.seasons || []).some(s => filed(t, s))
   const does = h('div', {className: 'slayarr-does'})
   if (t.here && open !== 'detail') does.append(h('a', {href: place(t.here), className: 'raised button-submit emby-button', onclick: shutDialog}, icon('play_arrow'), h('span', {}, 'Open in library')))
   if (files) does.append(button('Report a problem', () => report(t, 'video'), '', 'flag'), button('Ask for better quality', () => report(t, 'quality'), '', 'high_quality'))
@@ -525,10 +532,10 @@ function askForm(t, wanted, label = 'Request', ...before) {
       const r = await api('ask', {method: 'POST', body: {...wanted(), note: text.value.trim()}})
       if (r.action === 'add') { mine.unshift(r); restate(r, r.state === 'pending' ? 'requested' : r.state) }
       closeDialog()
-      toast(r.state === 'pending' ? 'Request sent. It is waiting for approval.' : r.action === 'fix' ? 'Report sent. Slayarr is looking for another release.' : 'Request approved. Slayarr is looking for it.')
+      toast(r.state === 'pending' ? 'Request sent. It is waiting for approval.' : r.action === 'fix' ? 'Report sent. Slayarr is looking for another file.' : 'Request approved. Slayarr is looking for it.')
       if (here() && !here().get('q') && [null, 'mine'].includes(here().get('view'))) again()
     } catch (e) {
-      problem(e.status === 404 && t.here ? 'Slayarr does not look after this title, so it cannot do anything about it.' : e.message)
+      problem(e.message)
       send.disabled = false
     }
   }}, ...before, field('Note for the administrator (optional)', text), h('div', {className: 'slayarr-send'}, send))
@@ -567,7 +574,7 @@ function report(t, chosen, at) {
   const what = select(WISHES, chosen), quality = select([['', 'Let the administrator choose'], ...me.profiles.map(p => [p.id, p.name])])
   const places = (t.seasons || []).flatMap(s => {
     const has = s.episodes.filter(e => e.quality)
-    return has.length ? [[`${s.season}/`, `${seasonName(s.season)}, all episodes`], ...has.map(e => [`${s.season}/${e.episode}`, `${seasonName(s.season)}, episode ${e.episode}${e.title ? ' – ' + e.title : ''}`])] : []
+    return has.length || filed(t, s) ? [[`${s.season}/`, `${seasonName(s.season)}, all episodes`], ...has.map(e => [`${s.season}/${e.episode}`, `${seasonName(s.season)}, episode ${e.episode}${e.title ? ' – ' + e.title : ''}`])] : []
   })
   const where = !at && t.kind === 'series' && select(places), whole = h('option', {value: ''}, 'The whole show'), wanted = field('Quality', quality)
   const form = askForm(t, () => {
@@ -613,6 +620,13 @@ async function fromDetail(item) {
     if (item.Type === 'Series') return drawTitle(await look(refOf(own)))
     const season = item.Type === 'Season' ? item.IndexNumber : item.ParentIndexNumber, episode = item.Type === 'Episode' ? item.IndexNumber : null
     if (tv && season === undefined) throw Error('The season of this episode is not known.')
+    // Without any number, the title is looked up by its name and year.
+    if (!own.tmdb && !own.imdb && !(tv && own.tvdb)) {
+      const [, name, named] = /^(.*?)(?:\s*\((\d{4})\))?$/.exec(own.title.trim()), year = own.year || named
+      own.tmdb = (await api('search?' + query({q: name}))).items.find(i => i.kind === own.kind && plain(i.title) === plain(name) && (!year || i.year === year))?.tmdb
+    }
+    if (open !== 'detail') return
+    if (!own.tmdb && !own.imdb && !own.tvdb) throw Error('TMDB has no title with this name and year. An administrator can identify it in the library.')
     report({...own, id: null, here: own}, 'video', tv ? {season, episode, name: seasonName(season) + (episode ? `, episode ${episode} – ${item.Name}` : '')} : {})
   } catch (e) {
     if (open === 'detail') popup(item.SeriesName || item.Name, message('This did not work', e.message))
@@ -697,7 +711,7 @@ document.head.append(h('link', {rel: 'stylesheet', href: new URL('requests.css' 
 new MutationObserver(veil).observe(document.documentElement, {childList: true, subtree: true})
 for (const kind of ['hashchange', 'popstate']) window.addEventListener(kind, veil)
 // Requests move on without this page. It looks now and then while somebody has their list open.
-setInterval(() => { if (page && usable() && !document.hidden && !dialog && here()?.get('view') === 'mine') views.mine().then(v => content().lastChild?.replaceChildren(v)).catch(() => {}) }, 60000)
+setInterval(() => { if (page && usable() && !document.hidden && !dialog && here()?.get('view') === 'mine') views.mine().then(v => content().lastChild?.replaceChildren(...v.filter(Boolean))).catch(() => {}) }, 60000)
 // Progress is asked for more often while there is some, and not at all while nobody looks.
 setInterval(() => { if ((page || drawn) && usable() && !silent && !following && !document.hidden && Date.now() - followed > (coming.size ? 5000 : 20000)) follow() }, 1000)
 veil()

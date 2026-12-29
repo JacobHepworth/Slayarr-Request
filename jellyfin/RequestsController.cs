@@ -212,6 +212,7 @@ public partial class RequestsController(Slayarr slayarr, Memory memory) : Contro
         }
     }
 
+    /// <summary>An answer is remembered for everybody. Slayarr hears who asks, because each person has a limit of their own.</summary>
     private async Task<JsonNode> Kept(Door door, string key, Func<JsonNode, bool>? when = null)
     {
         if (memory.Answer(key) is { } known)
@@ -219,7 +220,7 @@ public partial class RequestsController(Slayarr slayarr, Memory memory) : Contro
             return known;
         }
 
-        var v = await slayarr.Ask(door, "GET", "/" + key);
+        var v = await Again(door, () => slayarr.Ask(door, "GET", $"/{key}&user={UserId}"));
         if (when?.Invoke(v) ?? true)
         {
             memory.Keep(key, v);
