@@ -69,6 +69,8 @@ fn route(request: &PluginRequest) -> Result<Answer, Fault> {
         ("GET", ["title"]) => title(&slayarr, query(&["kind", "id", "tmdb", "imdb", "tvdb"]))?,
         ("GET", ["library"]) => slayarr.json("GET", &format!("/library?{}", query(&["kind", "q", "page"])), None)?,
         ("GET", ["mine"]) => mine()?,
+        // Read every few seconds while somebody watches, and never remembered.
+        ("GET", ["downloads"]) => slayarr.json("GET", "/downloads", None)?,
         ("GET", ["poster", leaf]) => return poster(&slayarr, leaf),
         ("POST", ["ask"]) => {
             let mut ask = Map::from_iter([("user".to_owned(), json!(user))]);

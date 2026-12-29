@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {call, signIn} from './household.mjs'
-import {slayarr} from './slayarr.mjs'
+import {fetching, slayarr} from './slayarr.mjs'
 import {PLUGIN} from './ids.mjs'
 
 const base = process.env.SERVER, at = `/Plugins/${PLUGIN}/web/`
@@ -92,6 +92,23 @@ test('seasons, repairs and better quality reach Slayarr', async () => {
   assert.deepEqual([better.action, better.profile], ['upgrade', 2160])
   await ask(anna, 'POST', 'ask', {action: 'fix', kind: 'movie', tmdb: 104, problem: 'video'}, 404)
   await ask(anna, 'POST', 'ask', undefined, 400)
+})
+
+test('downloads and upgrades say how far they are, at once and without TMDB', async () => {
+  await ask(null, 'GET', 'downloads', undefined, 401)
+  assert.deepEqual(await ask(anna, 'GET', 'downloads'), {items: []})
+  const upgrade = (await ask(anna, 'GET', 'mine')).items.find(r => r.action === 'upgrade')
+  assert.equal(upgrade.download, null)
+  await slayarr('decide-request', {id: upgrade.id, decision: 'approve'})
+  for (const part of [42, 77]) {
+    await fetching(part)
+    assert.deepEqual(await traffic(async () => {
+      assert.deepEqual((await ask(anna, 'GET', 'downloads')).items.map(i => [i.kind, i.tmdb, i.download]).toSorted((a, b) => a[1] - b[1]),
+        [['movie', 101, {progress: part, upgrade: true}], ['movie', 102, {progress: part, upgrade: false}]])
+      assert.deepEqual((await ask(anna, 'GET', 'mine')).items.find(r => r.id === upgrade.id).download, {progress: part, upgrade: true})
+      assert.deepEqual((await ask(ben, 'GET', 'title?kind=movie&tmdb=102')).download, {progress: part, upgrade: false})
+    }), [])
+  }
 })
 
 test('approval, a reply and a closed account show at once', async () => {

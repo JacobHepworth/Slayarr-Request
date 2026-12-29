@@ -3,7 +3,7 @@
 Adds a **Requests** tab to Ferrofin and Jellyfin. People search for movies and shows there, ask Slayarr for them and follow what happens. You decide about the requests in Slayarr.
 
 - Ask for a movie, or for single seasons of a show, with a note.
-- See what is requested, wanted, downloading, partly available or in the library, and read the administrator's reply.
+- See what is requested, wanted, partly available or in the library, how far a download or an upgrade is, and read the administrator's reply.
 - Open what is in the library straight from its card, its request or its description.
 - Withdraw a request that is still waiting.
 - Report a broken file or ask for better quality, from the Requests tab or from the page of a movie, show, season or episode.
@@ -33,7 +33,7 @@ Without TMDB, the library, requests and reports keep working.
 
 ## Install
 
-You need a Slayarr with the request API. In Slayarr, open **Requests**, then **Request Settings**, and choose **Generate Request Key**. Until the plugin has this key, only administrators see the tab, and it says what is missing.
+You need a Slayarr with the request API. Progress in percent needs Slayarr 0.7.14. In Slayarr, open **Requests**, then **Request Settings**, and choose **Generate Request Key**. Until the plugin has this key, only administrators see the tab, and it says what is missing.
 
 ### Ferrofin 1.6.0 or 1.6.3
 

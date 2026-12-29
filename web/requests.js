@@ -27,7 +27,22 @@ const seasonName = n => n === 0 ? 'Specials' : 'Season ' + n
 const plain = text => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 const toast = text => window.Dashboard?.alert(text)
-const pill = (state, words) => { const [text, tone] = STATES[state] || [state, 'wait']; return h('span', {className: `slayarr-pill slayarr-${tone}`}, words || text) }
+/** A state in words. While something is on its way, it says how far that is instead. */
+function pill(state, words, download) {
+  if (download) return h('span', {className: 'slayarr-pill slayarr-busy slayarr-moving', style: `--done: ${download.progress}%`}, `${download.upgrade ? 'Upgrading' : 'Downloading'} ${download.progress}%`)
+  const [text, tone] = STATES[state] || [state, 'wait']
+  return h('span', {className: `slayarr-pill slayarr-${tone}`}, words || text)
+}
+/** A pill that `refresh` draws again. `make` may give nothing while there is nothing to say. */
+function live(make) {
+  const n = make() || h('span', {hidden: true})
+  n.classList.add('slayarr-live')
+  n.make = make
+  return n
+}
+function refresh() {
+  for (const n of document.querySelectorAll('.slayarr-live')) { const now = live(n.make); if (!now.isEqualNode(n)) n.replaceWith(now) }
+}
 
 class Refused extends Error {
   constructor(status, text, wait) { super(text); this.status = status; this.wait = wait }
@@ -58,10 +73,12 @@ const query = fields => new URLSearchParams(Object.entries(fields).filter(([, v]
 let user = '', me = null, asked = 0
 let shelf = null, shelfAt = 0
 let mine = [], mineAt = 0, mining = null
+/** What is on its way, by title. An older Slayarr cannot say it. */
+let coming = new Map(), followed = 0, following = false, silent = false
 const cards = new Map()
 
 function reset(id) {
-  user = id; me = null; asked = 0; shelf = null; mine = []; mineAt = 0; cards.clear()
+  user = id; me = null; asked = 0; shelf = null; mine = []; mineAt = 0; cards.clear(); coming = new Map(); followed = 0; silent = false
   shutDialog(); leave()
   document.querySelectorAll('.slayarr-entry').forEach(n => n.remove())
 }
@@ -116,6 +133,31 @@ function requests() {
 }
 /** Lists can be an hour old, but what somebody asked for is known to the minute. */
 const recent = () => (Date.now() - mineAt < 60000 ? mining : requests()).catch(() => {})
+/** How far the download of a title is, if there is one. */
+const way = i => coming.get(i.kind + (i.tmdb || 's' + i.id))
+/** Asks again what is on its way, and shows it wherever its title is. */
+async function follow() {
+  const who = user, before = coming
+  followed = Date.now()
+  following = true
+  try {
+    const {items} = await api('downloads')
+    if (who !== user) return
+    coming = new Map(items.map(i => [i.kind + (i.tmdb || 's' + i.id), {...i.download, title: i}]))
+    if (before.size || coming.size) await requests()
+    // What is no longer on its way has arrived or failed. Slayarr's database knows which.
+    for (const [key, {title: i}] of before) if (!coming.has(key)) restate(i, (await api('title?' + query({kind: i.kind, id: i.id}))).state)
+    const t = drawn
+    if (t?.id && (t.download || way(t))) {
+      const v = await api('title?' + query({kind: t.kind, id: t.id})), take = (to, {state, download, files, quality}) => Object.assign(to, {state, download, files, quality})
+      take(t, v)
+      for (const s of t.seasons || []) { const now = v.seasons?.find(n => n.season === s.season); if (now) take(s, now) }
+    }
+  } catch (e) {
+    if (e.status === 404 && !coming.size) silent = true
+  } finally { following = false }
+  if (who === user) refresh()
+}
 const refOf = i => i.tmdb ? `${i.kind}-t${i.tmdb}` : i.local ? `${i.kind}-j${i.local}` : `${i.kind}-s${i.id}`
 /** How far a title is, by Slayarr's word and by what stands in the library here. */
 function standing(i, here) {
@@ -170,29 +212,25 @@ function poster(frame, i, here) {
 
 // ── Cards ──
 function card(i, here, shape = 'portrait') {
-  const ref = refOf(i), state = i.ask ? reached(i, here).replace('pending', 'requested') : standing(i, here), href = address({title: ref})
+  const ref = refOf(i), href = address({title: ref})
   if (!i.ask) cards.set(ref, {...i, here})
+  const asked = () => mine.find(r => r.id === i.request) || i, stands = () => i.ask ? reached(asked(), here).replace('pending', 'requested') : standing(cards.get(ref) || i, here), state = stands()
+  const mark = () => { const now = stands(), download = i.ask ? asked().download : way(i); return (now || download) && pill(now, '', download) }
   const name = shape === 'portrait' ? 'portrait' : 'overflowPortrait'
   const frame = poster(h('a', {href, className: 'cardImageContainer coveredImage cardContent slayarr-picture', ariaLabel: [i.title, i.year, STATES[state]?.[0]].filter(Boolean).join(', ')}), i, here)
   return h('div', {className: `card ${name}Card card-hoverable`, 'data-slayarr': i.ask ? null : ref},
     h('div', {className: 'cardBox cardBox-bottompadded'},
-      h('div', {className: 'cardScalable'}, h('div', {className: `cardPadder cardPadder-${name}`}, icon(i.kind === 'series' ? 'tv' : 'movie', 'cardImageIcon')), frame, state && pill(state),
+      h('div', {className: 'cardScalable'}, h('div', {className: `cardPadder cardPadder-${name}`}, icon(i.kind === 'series' ? 'tv' : 'movie', 'cardImageIcon')), frame, live(mark),
         here && h('a', {href: place(here), className: 'paper-icon-button-light emby-button slayarr-open', title: 'Open in library', ariaLabel: `Open ${i.title} in library`}, icon('play_arrow'))),
       h('div', {className: 'cardText cardTextCentered cardText-first'}, h('bdi', {}, h('a', {href, className: 'textActionButton', title: i.title, tabIndex: -1}, i.title))),
       h('div', {className: 'cardText cardTextCentered cardText-secondary'}, h('bdi', {}, [i.year, i.kind === 'series' ? 'Show' : 'Movie'].filter(Boolean).join(' · ')))))
 }
 const cardsFor = async (items, shape) => { const [{find}] = await Promise.all([shelfFor(items), recent()]); return items.map(i => card(i, find(i), shape)) }
 /** Shows a title's new state wherever its card is. */
-function restate(kind, tmdb, state) {
-  const ref = `${kind}-t${tmdb}`, known = cards.get(ref)
-  if (!known) return
-  known.state = state
-  known.fresh = true
-  for (const n of document.querySelectorAll(`[data-slayarr="${ref}"] .cardScalable`)) {
-    n.querySelector('.slayarr-pill')?.remove()
-    const now = standing(known, known.here)
-    if (now) n.append(pill(now))
-  }
+function restate(i, state) {
+  const known = cards.get(refOf(i))
+  if (known) Object.assign(known, {state, fresh: true})
+  refresh()
 }
 
 // ── The page ──
@@ -285,7 +323,7 @@ const views = {
   home() {
     const nodes = [row('Your Requests', address({view: 'mine'}), async () => {
       const seen = new Set()
-      return cardsFor((await requests()).filter(r => { const k = r.kind + r.tmdb; return !seen.has(k) && seen.add(k) }).slice(0, 20).map(r => ({...r, id: r.item, ask: true})))
+      return cardsFor((await requests()).filter(r => { const k = r.kind + r.tmdb; return !seen.has(k) && seen.add(k) }).slice(0, 20).map(r => ({...r, id: r.item, request: r.id, ask: true})))
     })]
     if (!me.lookup) nodes.push(lacking())
     else for (const [mode, title] of Object.entries(LISTS)) nodes.push(row(title, address({view: mode}), async () => cardsFor((await api('discover?' + query({mode, page: 1}))).items)))
@@ -338,13 +376,13 @@ function wish(r) {
   return [what, part, new Date(r.created * 1000).toLocaleDateString()].filter(Boolean).join(' · ')
 }
 function entry(r, own) {
-  const href = address({title: refOf({...r, id: r.item})}), state = reached(r, own), side = h('div', {className: 'slayarr-side'}, pill(state, state === 'approved' ? 'Approved' : ''))
+  const href = address({title: refOf({...r, id: r.item})}), side = h('div', {className: 'slayarr-side'}, live(() => { const now = mine.find(m => m.id === r.id) || r, state = reached(now, own); return pill(state, state === 'approved' ? 'Approved' : '', now.download) }))
   if (own) side.append(h('a', {href: place(own), className: 'raised emby-button'}, icon('play_arrow'), h('span', {}, 'Open in library')))
   if (r.state === 'pending') side.append(button('Withdraw', () => window.Dashboard.confirm(`Withdraw the request for “${r.title}”?`, 'Withdraw Request', async yes => {
     if (!yes) return
     try {
       await api('ask/' + r.id, {method: 'DELETE'})
-      if (r.action === 'add') { mine = mine.filter(m => m.id !== r.id); restate(r.kind, r.tmdb, '') }
+      if (r.action === 'add') { mine = mine.filter(m => m.id !== r.id); restate(r, '') }
       toast('Request withdrawn')
     } catch (e) { toast(e.message) }
     again()
@@ -386,7 +424,7 @@ function draw(q, view) {
 const again = () => { shown = null; if (page && here()) show() }
 
 // ── Dialogs ──
-let dialog = null, open = null
+let dialog = null, open = null, drawn = null
 function popup(title, ...nodes) {
   if (!dialog) {
     dialog = h('dialog', {className: 'slayarr-dialog dialog formDialog'})
@@ -402,7 +440,7 @@ function popup(title, ...nodes) {
   if (!dialog.open) dialog.showModal()
 }
 function shutDialog() {
-  open = null
+  open = drawn = null
   dialog?.remove()
   dialog = null
 }
@@ -452,22 +490,24 @@ async function openTitle(ref) {
     const t = await look(ref)
     if (open !== ref) return
     drawTitle(t)
-    if (t.fresh && t.state) restate(t.kind, t.tmdb, t.state)
+    if (t.fresh && t.state) restate(t, t.state)
   } catch (e) {
     if (open === ref) popup(known?.title || kindName(ref), message('This did not work', e.message, button('Try again', () => openTitle(ref))))
   }
 }
-function about(t, state) {
+function about(t) {
+  const mark = () => { const state = standing(t, t.here), download = way(t) || t.download; return (state || download) && pill(state, ['available', 'library'].includes(state) && t.quality ? `Available in ${t.quality}` : '', download) }
   const facts = [t.year, t.kind === 'series' ? 'Show' : 'Movie', t.runtime && t.runtime + ' min', (t.genres || []).join(', ')].filter(Boolean).join(' · ')
   return h('div', {className: 'slayarr-about'}, poster(h('div', {className: 'slayarr-poster'}, icon(t.kind === 'series' ? 'tv' : 'movie')), t, t.here),
-    h('div', {}, h('div', {className: 'secondary'}, facts), state && pill(state, ['available', 'library'].includes(state) && t.quality ? `Available in ${t.quality}` : ''), h('p', {}, t.summary || 'There is no description.')))
+    h('div', {}, h('div', {className: 'secondary'}, facts), live(mark), h('p', {}, t.summary || 'There is no description.')))
 }
 function drawTitle(t) {
   const state = standing(t, t.here), films = t.kind === 'movie', files = films ? Boolean(t.id && t.quality) : (t.seasons || []).some(s => s.files)
   const does = h('div', {className: 'slayarr-does'})
   if (t.here && open !== 'detail') does.append(h('a', {href: place(t.here), className: 'raised button-submit emby-button', onclick: shutDialog}, icon('play_arrow'), h('span', {}, 'Open in library')))
   if (files) does.append(button('Report a problem', () => report(t, 'video'), '', 'flag'), button('Ask for better quality', () => report(t, 'quality'), '', 'high_quality'))
-  const nodes = [about(t, state), does.children.length ? does : null]
+  drawn = t
+  const nodes = [about(t), does.children.length ? does : null]
   if (films) { if (!state && t.tmdb) nodes.push(askForm(t, () => ({action: 'add', kind: 'movie', tmdb: t.tmdb}))) } else nodes.push(seasonsForm(t))
   popup(t.title, ...nodes)
 }
@@ -483,7 +523,7 @@ function askForm(t, wanted, label = 'Request', ...before) {
     send.disabled = true
     try {
       const r = await api('ask', {method: 'POST', body: {...wanted(), note: text.value.trim()}})
-      if (r.action === 'add') { mine.unshift(r); restate(r.kind, r.tmdb, r.state === 'pending' ? 'requested' : r.state) }
+      if (r.action === 'add') { mine.unshift(r); restate(r, r.state === 'pending' ? 'requested' : r.state) }
       closeDialog()
       toast(r.state === 'pending' ? 'Request sent. It is waiting for approval.' : r.action === 'fix' ? 'Report sent. Slayarr is looking for another release.' : 'Request approved. Slayarr is looking for it.')
       if (here() && !here().get('q') && [null, 'mine'].includes(here().get('view'))) again()
@@ -499,8 +539,8 @@ function askForm(t, wanted, label = 'Request', ...before) {
 function seasonsForm(t) {
   const free = s => t.id ? s.open : !s.state, all = t.seasons || [], boxes = new Map()
   const rows = all.map(s => {
-    const state = s.state || (t.held?.has(s.season) ? 'library' : ''), words = s.files ? `${s.files} of ${s.total}` : ''
-    const facts = [h('span', {className: 'slayarr-season'}, seasonName(s.season)), h('span', {className: 'secondary'}, count(s.total, 'episode')), state && pill(state, s.files && s.files < s.total ? words : '')]
+    const mark = () => { const state = s.state || (t.held?.has(s.season) ? 'library' : ''); return (state || s.download) && pill(state, s.files && s.files < s.total ? `${s.files} of ${s.total}` : '', s.download) }
+    const facts = [h('span', {className: 'slayarr-season'}, seasonName(s.season)), h('span', {className: 'secondary'}, count(s.total, 'episode')), live(mark)]
     let line
     if (free(s) && t.tmdb) {
       const box = h('input', {type: 'checkbox', onchange: () => update()})
@@ -658,5 +698,7 @@ new MutationObserver(veil).observe(document.documentElement, {childList: true, s
 for (const kind of ['hashchange', 'popstate']) window.addEventListener(kind, veil)
 // Requests move on without this page. It looks now and then while somebody has their list open.
 setInterval(() => { if (page && usable() && !document.hidden && !dialog && here()?.get('view') === 'mine') views.mine().then(v => content().lastChild?.replaceChildren(v)).catch(() => {}) }, 60000)
+// Progress is asked for more often while there is some, and not at all while nobody looks.
+setInterval(() => { if ((page || drawn) && usable() && !silent && !following && !document.hidden && Date.now() - followed > (coming.size ? 5000 : 20000)) follow() }, 1000)
 veil()
 })()

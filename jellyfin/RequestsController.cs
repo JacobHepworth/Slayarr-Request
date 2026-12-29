@@ -79,6 +79,10 @@ public partial class RequestsController(Slayarr slayarr, Memory memory) : Contro
     [HttpGet("mine")]
     public Task<ActionResult> Mine() => Member(Mine);
 
+    /// <summary>What is on its way. Read every few seconds while somebody watches, and never remembered.</summary>
+    [HttpGet("downloads")]
+    public Task<ActionResult> Downloads() => Member(door => slayarr.Ask(door, "GET", "/downloads"));
+
     [HttpGet("poster/{leaf}")]
     public Task<ActionResult> Poster(string leaf) => Guard(async () =>
     {

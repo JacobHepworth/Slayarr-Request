@@ -1,4 +1,5 @@
 // Answers for TMDB inside the closed test network, with open films and plain made-up ones. Port 80 tells the tests what was asked.
+// Port 81 is an indexer that offers two releases, and an aria2 whose downloads are as far as POST /part/42 on port 80 says.
 import fs from 'node:fs'
 import http from 'node:http'
 import https from 'node:https'
@@ -36,7 +37,15 @@ function answer(url) {
   if (s && !part) return {...show(s), seasons: s.seasons, original_language: 'en', genres: [{id: 2, name: 'Comedy'}], status: 'Ended', credits: {cast: []}, content_ratings: {results: []}, external_ids: {tvdb_id: 90000 + s.id}}
   if (s && part === 'season') return {id: s.id * 10 + +number, season_number: +number, episodes: [1, 2].map(n => ({id: s.id * 1000 + number * 10 + n, season_number: +number, episode_number: n, name: 'Part ' + n, overview: '', air_date: '2020-01-0' + n}))}
 }
-let calls = [], down = false
+let calls = [], down = false, part = 0, added = 0
+const offers = ['Spring.2019.1080p.WEB-DL-GRP', 'Sintel.2010.2160p.WEB-DL-GRP'].map((name, i) => `<item><title>${name}</title><enclosure length="1024" type="application/x-bittorrent" url="magnet:?xt=urn:btih:${String(i + 1).repeat(40)}&amp;dn=${name}"/></item>`)
+http.createServer(async (req, res) => {
+  if (req.method === 'GET') return res.end(`<rss><channel>${offers.join('')}</channel></rss>`)
+  let body = ''
+  for await (const c of req) body += c
+  const {method} = JSON.parse(body)
+  res.end(JSON.stringify({result: /^aria2\.add/.test(method) ? 'gid' + ++added : {version: '1', status: 'active', totalLength: '100', completedLength: String(part), files: []}}))
+}).listen(81)
 https.createServer({key: fs.readFileSync('/tls/key.pem'), cert: fs.readFileSync('/tls/cert.pem')}, (req, res) => {
   const url = new URL(req.url, 'https://' + req.headers.host)
   calls.push(url.host + url.pathname + (url.searchParams.get('query') ? '?' + url.searchParams.get('query') : ''))
@@ -48,6 +57,7 @@ https.createServer({key: fs.readFileSync('/tls/key.pem'), cert: fs.readFileSync(
 }).listen(443)
 http.createServer((req, res) => {
   if (req.method === 'DELETE') calls = []
-  if (req.method === 'POST') down = req.url === '/down'
+  if (req.url.startsWith('/part/')) part = Number(req.url.slice(6))
+  else if (req.method === 'POST') down = req.url === '/down'
   res.end(JSON.stringify(calls))
 }).listen(80)

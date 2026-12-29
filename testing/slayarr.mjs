@@ -21,6 +21,20 @@ async function add(route, body) {
   const res = await fetch(base + route, {method: 'POST', headers: {'X-Api-Key': key, 'Content-Type': 'application/json'}, body: JSON.stringify(body)})
   if (res.status !== 201 && !/exist|already/i.test(await res.clone().text())) throw Error(route + ' ' + res.status + ' ' + await res.text())
 }
+/** Lets Slayarr fetch what the made-up indexer offers, and learn how far that is. */
+export async function fetching(part) {
+  await fetch('http://tmdb/part/' + part, {method: 'POST'})
+  if (!(await slayarr('jobs')).length) {
+    await slayarr('configure', {aria: 'http://tmdb:81/jsonrpc', dispatch: 1, auto: 1, send_limit: 20})
+    await slayarr('provider', {title: 'fixture', url: 'http://tmdb:81/feed'})
+    await slayarr('route', {title: 'fixture', client: 'aria'})
+    await slayarr('save-preferences', {section: 'mediamanagement', body: JSON.stringify({skipFreeSpaceCheckWhenGrabbing: true})})
+    const at = base + '/radarr/api/v3/qualityprofile/2160', headers = {'X-Api-Key': key, 'Content-Type': 'application/json'}, profile = await (await fetch(at, {headers})).json()
+    await fetch(at, {method: 'PUT', headers, body: JSON.stringify({...profile, upgradeAllowed: true})})
+    await slayarr('run')
+  }
+  for (const {id} of await slayarr('jobs')) await slayarr('progress', {id})
+}
 export async function fill() {
   for (let i = 0; ; i++) try { await slayarr('people'); break } catch (e) { if (i > 40) throw e; await new Promise(r => setTimeout(r, 500)) }
   for (const v of [{tmdb: 'fixture'}, {api_key: key}, {api_write: 1}]) await slayarr('configure', v)
@@ -34,3 +48,4 @@ export async function fill() {
   return (await slayarr('request-key', {action: 'new'})).key
 }
 if (import.meta.main && process.argv[2] === 'fill') console.log(await fill())
+if (import.meta.main && process.argv[2] === 'part') await fetching(process.argv[3])
