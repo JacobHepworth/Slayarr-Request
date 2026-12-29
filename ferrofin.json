@@ -1,0 +1,21 @@
+[
+  {
+    "guid": "5b0f6c1e-3d4a-4c57-9a52-7f1e2d9c8b30",
+    "name": "Slayarr Requests",
+    "description": "Adds a Requests tab where people ask Slayarr for movies and shows, report broken files and ask for better quality.",
+    "overview": "Lets people ask Slayarr for movies and shows from a Requests tab.",
+    "owner": "jacobhepworth",
+    "category": "General",
+    "versions": [
+      {
+        "version": "1.1.0",
+        "changelog": "First public release: a Requests tab to search, ask for movies and seasons, follow requests, open what is in the library, and report problems.",
+        "targetAbi": "ferrofin:plugin@0.5.0",
+        "sourceUrl": "https://github.com/JacobHepworth/Slayarr-Request/releases/download/v1.1.0/5b0f6c1e-3d4a-4c57-9a52-7f1e2d9c8b30.wasm",
+        "checksum": "d40ff4ef55f8a58b00260b12bac75e2b",
+        "sha256": "35662477257a3f9ffa9cabd46c00fe2b9a0186d1a41d3dbbdf2768b28d01aece",
+        "timestamp": "2026-12-29T22:01:45Z"
+      }
+    ]
+  }
+]
