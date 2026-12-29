@@ -1,0 +1,6 @@
+.git
+dist
+testing
+**/target
+**/bin
+**/obj

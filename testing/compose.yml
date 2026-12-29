@@ -1,0 +1,44 @@
+# A whole household on one computer: Ferrofin, Jellyfin and Slayarr with made-up films. "inside" has no way out to the
+# internet, and tmdb.mjs answers for TMDB. Only the proxy is reachable, and only from this computer.
+name: slayarr-requests-test
+services:
+  tmdb:
+    image: node:24-alpine
+    command: node /testing/tmdb.mjs
+    volumes: ["./:/testing:ro", "tls:/tls:ro", "library:/library"]
+    networks: {inside: {aliases: [api.themoviedb.org, image.tmdb.org]}}
+    depends_on: {tls: {condition: service_completed_successfully}}
+  tls:
+    image: ${SLAYARR_IMAGE:-slayarr-api:candidate}
+    user: "0"
+    entrypoint: sh
+    command: -c "test -f /tls/cert.pem || openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=fixture -addext subjectAltName=DNS:api.themoviedb.org,DNS:image.tmdb.org -keyout /tls/key.pem -out /tls/cert.pem; chmod 644 /tls/*"
+    volumes: ["tls:/tls"]
+    network_mode: none
+  slayarr:
+    image: ${SLAYARR_IMAGE:-slayarr-api:candidate}
+    environment: {SLAYARR_ACCESS_TOKEN: fixture-token-0001, CURL_CA_BUNDLE: /tls/cert.pem}
+    volumes: ["tls:/tls:ro", "library:/app/media"]
+    networks: [inside]
+    depends_on: {tls: {condition: service_completed_successfully}}
+  ferrofin:
+    image: ghcr.io/mangoleaf/ferrofin:v1.6.3
+    environment:
+      FERROFIN_ADMIN_USER: admin
+      FERROFIN_ADMIN_PASSWORD: fixture-password
+      FERROFIN_WASM_PRIVATE_HTTP_ALLOW: 5b0f6c1e-3d4a-4c57-9a52-7f1e2d9c8b30
+    volumes: ["ferrofin:/data", "media:/media/films:ro", "../dist/ferrofin:/plugin:ro"]
+    networks: [inside]
+  jellyfin:
+    image: jellyfin/jellyfin:12.4
+    volumes: ["jellyfin:/config", "media:/media/films:ro", "../dist/jellyfin:/plugin:ro"]
+    networks: [inside]
+  proxy:
+    image: caddy:2-alpine
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro"]
+    ports: ["127.0.0.1:18096:18096", "127.0.0.1:18097:18097"]
+    networks: [inside, edge]
+networks:
+  inside: {internal: true}
+  edge: {}
+volumes: {tls: {}, ferrofin: {}, jellyfin: {}, media: {}, library: {}}

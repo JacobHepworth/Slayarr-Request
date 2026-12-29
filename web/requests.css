@@ -1,0 +1,94 @@
+/* Only what the client has no class for. Colours come from its theme, with the older layout's as a fallback. */
+.slayarr-on #fallbackPage { display: none !important }
+.slayarr-page, .slayarr-dialog { --good: var(--jf-palette-success-main, #66bb6a); --busy: var(--jf-palette-primary-main, #00a4dc); --wait: var(--jf-palette-warning-main, #ffa726); --bad: var(--jf-palette-error-light, #e57373); --line: var(--jf-palette-divider, rgba(128, 128, 128, .3)) }
+.slayarr-page [hidden], .slayarr-dialog [hidden] { display: none !important }
+.slayarr-page { padding-bottom: 3em }
+.slayarr-field { margin-bottom: 0 }
+.slayarr-content { min-height: 50vh; padding-top: 1em }
+
+.slayarr-row { margin-bottom: 1.5em }
+.slayarr-row .sectionTitleContainer { display: flex; align-items: center }
+.slayarr-strip { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-inline: max(3.3%, env(safe-area-inset-left)); min-height: 8em }
+.slayarr-strip::-webkit-scrollbar { display: none }
+.slayarr-strip > .card { flex: none; scroll-snap-align: start }
+.slayarr-arrows { margin-left: auto; display: none }
+@media (hover: hover) { .slayarr-arrows { display: flex } }
+.slayarr-title { display: flex; align-items: center; gap: .4em; margin-bottom: 1em }
+.slayarr-title h1 { font-size: 1.5em; font-weight: 400; margin: 0 }
+.slayarr-choice { display: flex; gap: .3em; margin-bottom: .8em }
+.slayarr-choice a { padding: .5em 1em; margin: 0; border-radius: .3em }
+.slayarr-choice .slayarr-chosen { color: var(--busy) }
+.slayarr-grid { margin-bottom: 1em }
+.slayarr-more { text-align: center; padding: 1em }
+.slayarr-message { text-align: center; padding-top: 3em; padding-bottom: 2em }
+.slayarr-message h2 { font-weight: 400; margin: 0 0 .5em }
+
+.slayarr-picture { opacity: 0; transition: opacity .25s }
+.slayarr-picture.slayarr-painted, .slayarr-picture:focus-visible { opacity: 1 }
+.slayarr-picture:focus-visible, .slayarr-dialog :focus-visible { outline: 2px solid var(--busy); outline-offset: 2px }
+.slayarr-page .cardPadder .cardImageIcon { color: var(--line); font-size: 3.5em }
+.slayarr-pill { display: inline-flex; align-items: center; gap: .45em; padding: .25em .65em; border-radius: 1em; font-size: .8em; line-height: 1.4; white-space: nowrap; color: var(--jf-palette-text-primary, inherit); background: var(--jf-palette-background-paper, rgba(32, 32, 32, .95)) }
+.slayarr-pill::before { content: ''; width: .55em; height: .55em; border-radius: 50%; background: var(--tone) }
+.slayarr-good { --tone: var(--good) } .slayarr-busy { --tone: var(--busy) } .slayarr-wait { --tone: var(--wait) } .slayarr-bad { --tone: var(--bad) }
+.cardScalable > .slayarr-pill { position: absolute; left: .5em; bottom: .5em; max-width: calc(100% - 1em); box-sizing: border-box; overflow: hidden; pointer-events: none }
+.slayarr-dialog .slayarr-pill { border: 1px solid var(--line) }
+
+.slayarr-entry-row { display: flex; align-items: center; gap: 1em; padding: .7em 0 }
+.slayarr-thumb { flex: none; width: 3.4em; aspect-ratio: 2 / 3; border-radius: .2em; background: var(--line) center / cover }
+.slayarr-entry-row .listItemBody { flex: 1; min-width: 0; padding: 0 }
+.slayarr-entry-row .listItemBodyText { white-space: normal; overflow-wrap: anywhere }
+.slayarr-side { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .5em }
+.slayarr-side .raised { margin: 0 }
+
+.slayarr-credit { display: flex; align-items: center; justify-content: center; gap: 1em; margin-top: 3em; font-size: .8em; opacity: .7 }
+.slayarr-credit img { height: 1em; flex: none }
+.slayarr-spinner { width: 2.2em; height: 2.2em; margin: 3em auto; border: .25em solid var(--line); border-top-color: var(--busy); border-radius: 50%; animation: slayarr-turn .9s linear infinite }
+@keyframes slayarr-turn { to { transform: rotate(1turn) } }
+@media (prefers-reduced-motion: reduce) { .slayarr-spinner { animation-duration: 4s } .slayarr-picture { transition: none } }
+
+.slayarr-dialog { position: fixed; inset: 0; margin: auto; padding: 0; border: 0; width: min(44em, 94vw); height: fit-content; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; border-radius: .4em; color: var(--jf-palette-text-secondary, inherit); background: var(--jf-palette-background-paper, #242424) }
+.slayarr-dialog:not([open]) { display: none }
+.slayarr-dialog::backdrop { background: rgba(0, 0, 0, .6) }
+.slayarr-dialog .formDialogHeader { flex: none; padding: .6em .8em .6em 1.4em }
+.slayarr-dialog .formDialogHeaderTitle { flex: 1; margin: 0 !important; overflow: hidden; text-overflow: ellipsis; font-size: 1.2em; font-weight: 500 }
+.slayarr-page .raised:disabled, .slayarr-dialog .raised:disabled { opacity: .45; cursor: default }
+.slayarr-body { overflow-y: auto; padding: 1.4em }
+.slayarr-problem:not(:empty) { margin-bottom: 1em; padding: .7em 1em; border-left: .25em solid var(--bad); background: var(--line) }
+.slayarr-about { display: flex; gap: 1.4em }
+.slayarr-about > :last-child { flex: 1; min-width: 0 }
+.slayarr-about p { line-height: 1.5; margin: .8em 0 0 }
+.slayarr-about .slayarr-pill { margin-top: .6em }
+.slayarr-poster { flex: none; width: 9em; height: 13.5em; border-radius: .3em; display: grid; place-items: center; background: var(--line) center / cover }
+.slayarr-poster.slayarr-painted .material-icons { visibility: hidden }
+.slayarr-does { display: flex; flex-wrap: wrap; gap: .6em; margin-top: 1.2em }
+.slayarr-does .raised, .slayarr-send .raised { margin: 0 }
+.slayarr-page .raised .material-icons, .slayarr-dialog .raised .material-icons { margin-right: .4em; font-size: 1.3em }
+.slayarr-dialog form { margin-top: 1.4em }
+.slayarr-head { display: flex; align-items: center; justify-content: space-between }
+.slayarr-head h3 { margin: 0; font-weight: 500 }
+.slayarr-every { margin: 0; color: var(--busy) }
+.slayarr-seasons { list-style: none; margin: .5em 0 1.2em; padding: 0; border-top: 1px solid var(--line) }
+.slayarr-seasons > li { border-bottom: 1px solid var(--line) }
+.slayarr-line { display: flex; align-items: center }
+.slayarr-line > :first-child { flex: 1; min-width: 0 }
+.slayarr-seasons > li > :is(label, div:not(.slayarr-line)), .slayarr-line > :first-child { display: flex; align-items: center; gap: .8em; padding: .7em .2em }
+.slayarr-seasons label { cursor: pointer }
+.slayarr-seasons input { width: 1.2em; height: 1.2em; margin: 0; flex: none; accent-color: var(--busy) }
+.slayarr-nobox { width: 1.2em; display: grid; place-items: center; opacity: .6 }
+.slayarr-season { min-width: 6em; color: var(--jf-palette-text-primary, inherit) }
+.slayarr-seasons .slayarr-pill { margin: 0 0 0 auto }
+.slayarr-seasons ol { margin: 0; padding: 0 1em .8em 4em }
+.slayarr-seasons ol li { padding: .25em 0 }
+.slayarr-seasons ol .secondary { float: right }
+.slayarr-label { display: block; margin-bottom: 1.2em }
+.slayarr-label :is(select, textarea) { width: 100%; box-sizing: border-box }
+.slayarr-label textarea { resize: vertical; font: inherit; padding: .4em .5em }
+@media (max-width: 40em) { .cardScalable > .slayarr-pill { font-size: .7em } }
+.slayarr-send { display: flex; justify-content: flex-end }
+@media (max-width: 40em) {
+  .slayarr-dialog { width: 100vw; max-width: none; height: 100%; max-height: none; border-radius: 0 }
+  .slayarr-poster { width: 6em; height: 9em }
+  .slayarr-entry-row { flex-wrap: wrap }
+  .slayarr-side { width: 100%; justify-content: flex-start; padding-left: 4.4em }
+  .slayarr-send .raised { width: 100% }
+}

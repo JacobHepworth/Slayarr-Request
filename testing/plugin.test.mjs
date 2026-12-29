@@ -1,0 +1,124 @@
+// The plugin's own addresses, with a real media server and a real Slayarr. TMDB is tmdb.mjs, which counts what it is asked.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {call, signIn} from './household.mjs'
+import {slayarr} from './slayarr.mjs'
+import {PLUGIN} from './ids.mjs'
+
+const base = process.env.SERVER, at = `/Plugins/${PLUGIN}/web/`
+const [admin, anna, ben] = await Promise.all(['admin', 'anna', 'ben'].map(name => signIn(base, name)))
+await new Promise(r => setTimeout(r, 1000))
+const ask = async (who, method, path, body, status = 200) => {
+  const r = await call(base, method, at + path, body, who?.token)
+  assert.equal(r.status, status, `${method} ${path}: ${JSON.stringify(r.body)}`)
+  return r.body
+}
+const tmdb = {calls: async () => (await fetch('http://localhost')).json(), clear: () => fetch('http://localhost', {method: 'DELETE'}), down: () => fetch('http://localhost/down', {method: 'POST'}), up: () => fetch('http://localhost/up', {method: 'POST'})}
+/** What TMDB was asked while `act` ran. */
+async function traffic(act) { await tmdb.clear(); await act(); return tmdb.calls() }
+
+test('the page is part of the web client, and its files need no sign-in', async () => {
+  const html = await (await fetch(base + '/web/index.html')).text(), [, src, api] = html.match(/<script defer src="\.\.([^"]+)" data-api="([^"]+)"><\/script>/)
+  assert.equal(api, `Plugins/${PLUGIN}/web`)
+  assert.equal(html.match(/requests\.js/g).length, 1)
+  for (const [path, mime] of [[src, 'text/javascript'], [src.replace('.js', '.css'), 'text/css'], ['/' + api + '/tmdb.svg', 'image/svg+xml']]) {
+    const res = await fetch(base + path)
+    assert.deepEqual([res.status, res.headers.get('content-type').split(';')[0]], [200, mime])
+  }
+})
+
+test('nobody gets further without a sign-in, and only administrators reach the settings', async () => {
+  for (const path of ['me', 'mine', 'library', 'search?q=x', 'poster/p101.png']) await ask(null, 'GET', path, undefined, 401)
+  await ask(null, 'POST', 'ask', {action: 'add', kind: 'movie', tmdb: 105}, 401)
+  await ask(anna, 'POST', 'test', {address: 'http://slayarr:7879', key: 'x'}, 403)
+  await ask(anna, 'POST', 'names', {users: []}, 403)
+  assert.match((await ask(admin, 'POST', 'test', {address: 'http://slayarr:7879', key: 'wrong'}, 502)).error, /request key/)
+  assert.match((await ask(admin, 'POST', 'test', {address: 'http://nowhere.invalid', key: 'x'}, 502)).error, /not reached|does not answer/)
+  assert.match((await ask(admin, 'POST', 'test', {address: 'slayarr', key: 'x'}, 400)).error, /http/)
+  const saved = await call(base, 'GET', `/Plugins/${PLUGIN}/Configuration`, undefined, anna.token)
+  assert.equal(saved.status, 403, 'the key stays with administrators')
+  const page = await call(base, 'GET', '/web/ConfigurationPage?name=SlayarrRequests', undefined, admin.token)
+  assert.ok(page.body.includes(PLUGIN) && !page.body.includes('{{'))
+})
+
+test('people are who the server says they are, whatever a browser claims', async () => {
+  const me = await ask(anna, 'GET', 'me')
+  assert.deepEqual([me.name, me.enabled, me.autoApprove, me.lookup], ['anna', true, false, true])
+  assert.ok(me.profiles.some(p => p.id === 1080))
+  const r = await ask(ben, 'POST', 'ask', {action: 'add', kind: 'movie', tmdb: 106, user: anna.id, person: 'anna', note: 'For <b>Friday</b>'}, 201)
+  assert.deepEqual([r.title, r.state, r.note], ['Tears of Steel', 'pending', 'For <b>Friday</b>'])
+  assert.deepEqual((await ask(anna, 'GET', 'mine')).items, [])
+  assert.deepEqual((await ask(ben, 'GET', 'mine')).items.map(i => i.title), ['Tears of Steel'])
+  assert.equal((await slayarr('requests')).items[0].person, 'ben')
+})
+
+test('the library, its titles and requests are answered without TMDB, and lists only once', async () => {
+  const titles = async () => {
+    const all = (await ask(anna, 'GET', 'library')).items
+    assert.deepEqual(all.map(i => i.title), ['Caminandes', 'Sintel', 'Spring'])
+    for (const i of all) await ask(anna, 'GET', `title?kind=${i.kind}&id=${i.id}`)
+    for (const [kind, id] of [['movie', 101], ['series', 201]]) assert.ok((await ask(anna, 'GET', `title?kind=${kind}&tmdb=${id}`)).id)
+    await ask(anna, 'GET', 'mine')
+  }
+  assert.deepEqual(await traffic(titles), [])
+  await ask(anna, 'GET', 'discover?mode=trending&page=1'); await ask(anna, 'GET', 'search?q=hero'); await ask(anna, 'GET', 'poster/p110.png')
+  assert.deepEqual(await traffic(async () => {
+    const list = await ask(ben, 'GET', 'discover?mode=trending&page=1')
+    assert.ok(list.items.length >= 20 && list.more && list.items.every(i => /^[ps]\d+\.png$/.test(i.poster)))
+    assert.equal((await ask(ben, 'GET', 'search?q=hero')).items[0].title, 'Hero')
+    await ask(ben, 'GET', 'poster/p110.png')
+  }), [])
+})
+
+test('remembered lists follow what was asked for and withdrawn', async () => {
+  const state = async who => (await ask(who, 'GET', 'discover?mode=trending&page=1')).items.find(i => i.tmdb === 107).state
+  assert.equal(await state(anna), '')
+  const r = await ask(anna, 'POST', 'ask', {action: 'add', kind: 'movie', tmdb: 107}, 201)
+  assert.equal(await state(ben), 'requested')
+  assert.match((await ask(ben, 'POST', 'ask', {action: 'add', kind: 'movie', tmdb: 107}, 409)).error, /already/)
+  await ask(ben, 'DELETE', 'ask/' + r.id, undefined, 404)
+  await ask(anna, 'DELETE', 'ask/' + r.id)
+  assert.equal(await state(ben), '')
+})
+
+test('seasons, repairs and better quality reach Slayarr', async () => {
+  const show = await ask(anna, 'GET', 'title?kind=series&tmdb=202')
+  assert.deepEqual(show.seasons.map(s => [s.season, s.state]), [[0, ''], [1, ''], [2, ''], [3, '']])
+  assert.deepEqual((await ask(anna, 'POST', 'ask', {action: 'add', kind: 'series', tmdb: 202, seasons: [1, 3]}, 201)).seasons, [1, 3])
+  assert.deepEqual((await ask(anna, 'GET', 'title?kind=series&tmdb=202')).seasons.map(s => s.state), ['', 'requested', '', 'requested'])
+  const fix = await ask(anna, 'POST', 'ask', {action: 'fix', kind: 'series', tmdb: 201, season: 1, episode: 2, problem: 'audio', note: 'Silent'}, 201)
+  assert.deepEqual([fix.season, fix.episode, fix.problem], [1, 2, 'audio'])
+  const better = await ask(anna, 'POST', 'ask', {action: 'upgrade', kind: 'movie', tmdb: 101, profile: 2160}, 201)
+  assert.deepEqual([better.action, better.profile], ['upgrade', 2160])
+  await ask(anna, 'POST', 'ask', {action: 'fix', kind: 'movie', tmdb: 104, problem: 'video'}, 404)
+  await ask(anna, 'POST', 'ask', undefined, 400)
+})
+
+test('approval, a reply and a closed account show at once', async () => {
+  const r = await ask(ben, 'POST', 'ask', {action: 'add', kind: 'movie', tmdb: 108}, 201)
+  await slayarr('decide-request', {id: r.id, decision: 'decline', reply: 'Not this one'})
+  const now = (await ask(ben, 'GET', 'mine')).items.find(i => i.id === r.id)
+  assert.deepEqual([now.state, now.reply], ['declined', 'Not this one'])
+  const account = (await slayarr('people')).find(p => p.name === 'ben')
+  await slayarr('save-person', {id: account.id, name: 'ben', auto: 0, enabled: 0})
+  await ask(ben, 'POST', 'ask', {action: 'add', kind: 'movie', tmdb: 109}, 403)
+  await slayarr('save-person', {id: account.id, name: 'ben', auto: 1, enabled: 1})
+  assert.notEqual((await ask(ben, 'POST', 'ask', {action: 'add', kind: 'movie', tmdb: 109}, 201)).state, 'pending', 'trusted people do not wait')
+  await slayarr('delete-person', {id: account.id})
+  await ask(ben, 'GET', 'mine')
+})
+
+test('strange addresses lead nowhere', async () => {
+  for (const path of ['poster/..%2Fmine', 'poster/x.svg', 'poster/a%2Fb.png', 'users', 'status']) await ask(anna, 'GET', path, undefined, 404)
+  await ask(anna, 'DELETE', 'ask/1x', undefined, 404)
+})
+
+test('without TMDB the library still works', async () => {
+  await tmdb.down()
+  try {
+    const failed = await call(base, 'GET', at + 'search?q=never', undefined, anna.token)
+    assert.ok([502, 503].includes(failed.status), String(failed.status))
+    assert.ok(failed.body.error)
+    assert.equal((await ask(anna, 'GET', 'library?q=sintel')).items.length, 1)
+  } finally { await tmdb.up() }
+})

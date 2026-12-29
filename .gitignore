@@ -1,0 +1,5 @@
+/dist/
+/ferrofin/target/
+/jellyfin/bin/
+/jellyfin/obj/
+/testing/state/

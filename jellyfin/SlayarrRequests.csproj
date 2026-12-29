@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>SlayarrRequests</AssemblyName>
+    <RootNamespace>SlayarrRequests</RootNamespace>
+    <Version>1.0.0.0</Version>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
+    <PluginId>5b0f6c1e-3d4a-4c57-9a52-7f1e2d9c8b30</PluginId>
+    <Settings>$(IntermediateOutputPath)settings.html</Settings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Jellyfin.Controller" Version="12.4.0" ExcludeAssets="runtime" />
+    <PackageReference Include="Jellyfin.Model" Version="12.4.0" ExcludeAssets="runtime" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../web/requests.js" LogicalName="requests.js" />
+    <EmbeddedResource Include="../web/requests.css" LogicalName="requests.css" />
+    <EmbeddedResource Include="../web/tmdb.svg" LogicalName="tmdb.svg" />
+  </ItemGroup>
+  <!-- The settings page is shared with the Ferrofin plugin and has two blanks to fill. -->
+  <Target Name="FillSettings" BeforeTargets="AssignTargetPaths">
+    <PropertyGroup>
+      <Page>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../web/settings.html').Replace('{{PLUGIN}}', '$(PluginId)').Replace('{{API}}', 'Plugins/$(PluginId)/web'))</Page>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(Settings)" Lines="$([MSBuild]::Escape($(Page)))" Overwrite="true" />
+    <ItemGroup>
+      <EmbeddedResource Include="$(Settings)" LogicalName="settings.html" />
+    </ItemGroup>
+  </Target>
+</Project>

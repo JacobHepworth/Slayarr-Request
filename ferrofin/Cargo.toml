@@ -1,0 +1,31 @@
+[package]
+name = "slayarr-requests"
+version = "1.0.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "Lets people ask Slayarr for movies and shows from a Requests tab."
+publish = false
+
+# Who the plugin is. build.rs hands these to src/lib.rs.
+[package.metadata.ferrofin]
+guid = "5b0f6c1e-3d4a-4c57-9a52-7f1e2d9c8b30"
+name = "Slayarr Requests"
+description = "Adds a Requests tab where people ask Slayarr for movies and shows, report broken files and ask for better quality."
+owner = "jacobhepworth"
+category = "General"
+# Nothing on the internet. Slayarr is in the private network, which the operator opens with FERROFIN_WASM_PRIVATE_HTTP_ALLOW.
+egress = []
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = "0.63"
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

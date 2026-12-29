@@ -1,0 +1,10 @@
+{
+	admin off
+	auto_https off
+}
+:18096 {
+	reverse_proxy ferrofin:8096
+}
+:18097 {
+	reverse_proxy jellyfin:8096
+}

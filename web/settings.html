@@ -1,0 +1,66 @@
+<div id="slayarrRequestsConfig" data-role="page" class="page type-interior pluginConfigurationPage">
+  <div data-role="content"><div class="content-primary">
+    <form class="slayarrRequestsForm">
+      <div class="sectionTitleContainer flex align-items-center"><h2 class="sectionTitle">Slayarr Requests</h2></div>
+      <p>People find a Requests tab beside Favorites. You decide about their requests in Slayarr, under Requests.</p>
+      <div class="inputContainer">
+        <input is="emby-input" id="slayarrUrl" type="url" label="Slayarr address" placeholder="http://slayarr:7879" autocomplete="off" required />
+        <div class="fieldDescription">As this server reaches it, with Slayarr's URL base if it has one.</div>
+      </div>
+      <div class="inputContainer">
+        <input is="emby-input" id="slayarrKey" type="password" label="Request key" autocomplete="off" required />
+        <div class="fieldDescription">In Slayarr, open Requests, then Request Settings, and choose Generate Request Key. It opens nothing but requests.</div>
+      </div>
+      <div class="fieldDescription slayarrRequestsResult" role="status" style="min-height:3em"></div>
+      <button is="emby-button" type="button" class="raised block slayarrRequestsTest"><span>Test connection</span></button>
+      <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+    </form>
+  </div></div>
+  <script type="text/javascript">
+  (function () {
+    var plugin = '{{PLUGIN}}', page = document.querySelector('#slayarrRequestsConfig'), result = page.querySelector('.slayarrRequestsResult');
+    var url = page.querySelector('#slayarrUrl'), key = page.querySelector('#slayarrKey');
+    function post(route, data) {
+      return ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('{{API}}/' + route), data: JSON.stringify(data), contentType: 'application/json', dataType: 'json' });
+    }
+    function said(error) {
+      return error && error.json ? error.json().then(function (v) { return v.error; }).catch(function () { return ''; }) : Promise.resolve('');
+    }
+    page.addEventListener('pageshow', function () {
+      Dashboard.showLoadingMsg();
+      ApiClient.getPluginConfiguration(plugin).then(function (config) {
+        url.value = config.SlayarrUrl || '';
+        key.value = config.RequestKey || '';
+        result.textContent = '';
+        Dashboard.hideLoadingMsg();
+      });
+    });
+    page.querySelector('.slayarrRequestsTest').addEventListener('click', function () {
+      result.textContent = 'Testing…';
+      post('test', { address: url.value, key: key.value }).then(function (v) {
+        result.textContent = 'Connected to Slayarr ' + v.version + '. ' + (v.lookup ? 'New titles can be looked up.' : 'Slayarr has no TMDB key yet, so people only find titles in the library.');
+      }, function (error) {
+        said(error).then(function (text) { result.textContent = text || 'The test failed.'; });
+      });
+    });
+    page.querySelector('form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      Dashboard.showLoadingMsg();
+      ApiClient.getPluginConfiguration(plugin).then(function (config) {
+        config.SlayarrUrl = url.value.trim();
+        config.RequestKey = key.value.trim();
+        return ApiClient.updatePluginConfiguration(plugin, config);
+      }).then(function (saved) {
+        // Slayarr keeps an account per person. These are the names it gives them.
+        return ApiClient.getUsers().then(function (users) {
+          return post('names', { users: users.map(function (u) { return { id: u.Id, name: u.Name }; }) });
+        }).then(function () { Dashboard.processPluginConfigurationUpdateResult(saved); });
+      }).catch(function () {
+        Dashboard.hideLoadingMsg();
+        result.textContent = 'The settings were not saved.';
+      });
+      return false;
+    });
+  })();
+  </script>
+</div>

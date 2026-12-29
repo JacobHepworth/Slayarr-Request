@@ -1,0 +1,15 @@
+{
+  "category": "General",
+  "changelog": "First version.",
+  "description": "Adds a Requests tab where people ask Slayarr for movies and shows, report broken files and ask for better quality.",
+  "guid": "5b0f6c1e-3d4a-4c57-9a52-7f1e2d9c8b30",
+  "name": "Slayarr Requests",
+  "overview": "Lets people ask Slayarr for movies and shows from a Requests tab.",
+  "owner": "jacobhepworth",
+  "targetAbi": "12.4.0.0",
+  "timestamp": "2026-12-29T00:00:00Z",
+  "version": "1.0.0.0",
+  "status": "Active",
+  "autoUpdate": false,
+  "assemblies": ["SlayarrRequests.dll"]
+}
