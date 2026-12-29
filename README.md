@@ -10,6 +10,19 @@ Adds a **Requests** tab to Ferrofin and Jellyfin. People search for movies and s
 
 It uses the web client's own styles, so it follows the chosen theme, and it works in the modern and the older layout and on phones. Apps that do not show the web client, such as those for TVs, have no Requests tab.
 
+## Screenshots
+
+![The Requests tab with a person's own requests and the trending titles](docs/screenshots/requests.jpg)
+
+| | |
+| --- | --- |
+| ![Trending titles, each with how far it is](docs/screenshots/trending.jpg) | ![Asking for Cosmos Laundromat with a note](docs/screenshots/title.jpg) |
+| Every title shows how far it is | Ask for a movie, with a note |
+| ![The list of a person's requests with replies](docs/screenshots/mine.jpg) | <img src="docs/screenshots/phone.jpg" width="49%" alt="The Requests tab on a phone"> <img src="docs/screenshots/phone-show.jpg" width="49%" alt="Choosing seasons of a show on a phone"> |
+| Follow requests and read replies | On a phone, and choosing seasons |
+
+The titles are the open movies of the Blender Foundation and Blender Studio, with their own posters ([credits](docs/screenshots/CREDITS.md)). Requests, notes and the library are made up.
+
 ## Where answers come from
 
 1. **This server's library.** Search looks here first, and pictures of titles you own come from here.
@@ -80,5 +93,7 @@ To publish a version, raise it as above, describe it in `changelog` in `jellyfin
 ## Licence and credits
 
 GPL-3.0-only, see [LICENSE](LICENSE). The Ferrofin plugin follows the [Ferrofin plugin template](https://github.com/mangoleaf/ferrofin-plugin-template), whose `build.rs` it uses under the [MIT licence](ferrofin/LICENSE-template). `ferrofin/wit/ferrofin-plugin.wit` is Ferrofin's plugin interface.
+
+The posters in the screenshots are © Blender Foundation and Blender Studio, under Creative Commons Attribution, see [their credits](docs/screenshots/CREDITS.md).
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
