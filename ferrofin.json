@@ -8,6 +8,15 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.1.0",
+        "changelog": "First public release: a Requests tab to search, ask for movies and seasons, follow requests and the progress of their downloads and upgrades, open what is in the library, and report problems.",
+        "targetAbi": "ferrofin:plugin@0.5.0",
+        "sourceUrl": "https://github.com/JacobHepworth/Slayarr-Request/releases/download/v0.1.0/5b0f6c1e-3d4a-4c57-9a52-7f1e2d9c8b30.wasm",
+        "checksum": "9c279e00fc304616c4e53ec47d4262df",
+        "sha256": "50195c71e39cb05da61a68d6e925ba007f091db94a820a0838919376f495c98b",
+        "timestamp": "2026-12-29T22:15:22Z"
+      },
+      {
         "version": "1.1.0",
         "changelog": "First public release: a Requests tab to search, ask for movies and seasons, follow requests, open what is in the library, and report problems.",
         "targetAbi": "ferrofin:plugin@0.5.0",
