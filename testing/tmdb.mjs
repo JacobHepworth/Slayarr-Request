@@ -38,13 +38,14 @@ function answer(url) {
   if (s && part === 'season') return {id: s.id * 10 + +number, season_number: +number, episodes: [1, 2].map(n => ({id: s.id * 1000 + number * 10 + n, season_number: +number, episode_number: n, name: 'Part ' + n, overview: '', air_date: '2020-01-0' + n}))}
 }
 let calls = [], down = false, full = false, part = 0, added = 0
-const offers = ['Spring.2019.1080p.WEB-DL-GRP', 'Sintel.2010.2160p.WEB-DL-GRP'].map((name, i) => `<item><title>${name}</title><enclosure length="1024" type="application/x-bittorrent" url="magnet:?xt=urn:btih:${String(i + 1).repeat(40)}&amp;dn=${name}"/></item>`)
+const SIZE = 4e8
+const offers = ['Spring.2019.1080p.WEB-DL-GRP', 'Sintel.2010.2160p.WEB-DL-GRP'].map((name, i) => `<item><title>${name}</title><enclosure length="${SIZE}" type="application/x-bittorrent" url="magnet:?xt=urn:btih:${String(i + 1).repeat(40)}&amp;dn=${name}"/></item>`)
 http.createServer(async (req, res) => {
   if (req.method === 'GET') return res.end(`<rss><channel>${offers.join('')}</channel></rss>`)
   let body = ''
   for await (const c of req) body += c
   const {method} = JSON.parse(body)
-  res.end(JSON.stringify({result: /^aria2\.add/.test(method) ? 'gid' + ++added : {version: '1', status: 'active', totalLength: '100', completedLength: String(part), files: []}}))
+  res.end(JSON.stringify({result: /^aria2\.add/.test(method) ? 'gid' + ++added : {version: '1', status: 'active', totalLength: String(SIZE), completedLength: String(SIZE * part / 100), downloadSpeed: String(SIZE / 1000), files: []}}))
 }).listen(81)
 https.createServer({key: fs.readFileSync('/tls/key.pem'), cert: fs.readFileSync('/tls/cert.pem')}, (req, res) => {
   const url = new URL(req.url, 'https://' + req.headers.host)

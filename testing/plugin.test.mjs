@@ -104,11 +104,13 @@ test('downloads and upgrades say how far they are, at once and without TMDB', as
   await slayarr('decide-request', {id: upgrade.id, decision: 'approve'})
   for (const part of [42, 77]) {
     await fetching(part)
+    // The stand-in for aria2 needs ten seconds for each percent.
+    const now = upgrade => ({progress: part, upgrade, state: 'downloading', eta: (100 - part) * 10, size: 4e8, count: 1})
     assert.deepEqual(await traffic(async () => {
       assert.deepEqual((await ask(anna, 'GET', 'downloads')).items.map(i => [i.kind, i.tmdb, i.download]).toSorted((a, b) => a[1] - b[1]),
-        [['movie', 101, {progress: part, upgrade: true}], ['movie', 102, {progress: part, upgrade: false}]])
-      assert.deepEqual((await ask(anna, 'GET', 'mine')).items.find(r => r.id === upgrade.id).download, {progress: part, upgrade: true})
-      assert.deepEqual((await ask(ben, 'GET', 'title?kind=movie&tmdb=102')).download, {progress: part, upgrade: false})
+        [['movie', 101, now(true)], ['movie', 102, now(false)]])
+      assert.deepEqual((await ask(anna, 'GET', 'mine')).items.find(r => r.id === upgrade.id).download, now(true))
+      assert.deepEqual((await ask(ben, 'GET', 'title?kind=movie&tmdb=102')).download, now(false))
     }), [])
   }
 })

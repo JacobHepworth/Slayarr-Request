@@ -28,9 +28,19 @@
 .slayarr-picture:focus-visible, .slayarr-dialog :focus-visible { outline: 2px solid var(--busy); outline-offset: 2px }
 .slayarr-page .cardPadder .cardImageIcon { color: var(--line); font-size: 3.5em }
 .slayarr-pill { display: inline-flex; align-items: center; gap: .45em; padding: .25em .65em; border-radius: 1em; font-size: .8em; line-height: 1.4; white-space: nowrap; color: var(--jf-palette-text-primary, inherit); background: var(--jf-palette-background-paper, rgba(32, 32, 32, .95)) }
-.slayarr-pill::before { content: ''; width: .55em; height: .55em; border-radius: 50%; background: var(--tone) }
+.slayarr-pill::before { content: ''; flex: none; width: .55em; height: .55em; border-radius: 50%; background: var(--tone) }
 .slayarr-moving { position: relative; isolation: isolate; overflow: hidden }
 .slayarr-moving::after { content: ''; position: absolute; inset: 0 auto 0 0; z-index: -1; width: var(--done); background: var(--busy); opacity: .35 }
+.slayarr-bar { height: .4em; border-radius: .2em; overflow: hidden; background: var(--line) }
+.slayarr-bar > div { width: var(--done); height: 100%; border-radius: inherit; background: var(--tone) }
+.cardScalable > .slayarr-moving::after { content: none }
+.cardScalable > .slayarr-bar { position: absolute; inset: auto 0 0; border-radius: 0; background: rgba(0, 0, 0, .6); pointer-events: none }
+.cardScalable:has(> .slayarr-bar) > .slayarr-pill { bottom: .8em }
+.slayarr-journey { margin-top: .6em; max-width: 34em; font-variant-numeric: tabular-nums }
+.slayarr-journey .slayarr-bar { margin: .4em 0 }
+.slayarr-journey .slayarr-head { gap: 0 1em; flex-wrap: wrap; color: var(--jf-palette-text-primary, inherit) }
+.slayarr-journey .secondary, .slayarr-outlook { font-size: .9em }
+.slayarr-outlook { margin-top: .4em }
 .slayarr-good { --tone: var(--good) } .slayarr-busy { --tone: var(--busy) } .slayarr-wait { --tone: var(--wait) } .slayarr-bad { --tone: var(--bad) }
 .cardScalable > .slayarr-pill { position: absolute; left: .5em; bottom: .5em; max-width: calc(100% - 1em); box-sizing: border-box; overflow: hidden; pointer-events: none }
 .slayarr-open { position: absolute; right: .3em; top: .3em; margin: 0; border-radius: 50%; color: var(--jf-palette-text-primary, inherit); background: var(--jf-palette-background-paper, rgba(32, 32, 32, .95)) }

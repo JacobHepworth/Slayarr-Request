@@ -8,6 +8,8 @@ const ICON = 'M14 10H3v2h11zm0-4H3v2h11zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2zM3 16h7v
 const LISTS = {trending: 'Trending', movie: 'Popular Movies', tv: 'Popular Shows'}
 const STATES = {library: ['In your library', 'good'], available: ['Available', 'good'], partial: ['Partly available', 'busy'], downloading: ['Downloading', 'busy'], approved: ['Wanted', 'busy'], requested: ['Requested', 'wait'], pending: ['Waiting for approval', 'wait'], declined: ['Declined', 'bad'], resolved: ['Resolved', 'good']}
 const WISHES = [['video', 'The picture is broken'], ['audio', 'The sound is broken'], ['subtitles', 'The subtitles are wrong or missing'], ['other', 'Something else is wrong'], ['quality', 'I would like better quality']]
+/** What happens to something on its way. An older Slayarr only says that there is something. */
+const WAYS = {queued: 'Waiting to download', importing: 'Almost ready', paused: 'Paused', held: 'Held up'}
 const PROBLEMS = {video: 'Problem with the picture', audio: 'Problem with the sound', subtitles: 'Problem with the subtitles', other: 'Another problem'}
 
 // ── Small tools ──
@@ -27,9 +29,52 @@ const seasonName = n => n === 0 ? 'Specials' : 'Season ' + n
 const plain = text => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 const toast = text => window.Dashboard?.alert(text)
+/** Seconds in words, as roughly as anybody can know them. */
+function span(seconds) {
+  const minutes = Math.ceil(seconds / 60), hours = Math.floor(minutes / 60)
+  if (minutes < 60) return minutes + ' min'
+  if (hours < 24) return `${hours} h` + (minutes % 60 ? ` ${minutes % 60} min` : '')
+  return count(Math.round(seconds / 86400), 'day')
+}
+/** The same for small places. */
+const brief = seconds => seconds < 60 ? '< 1 min' : seconds < 3600 ? span(seconds) : seconds < 86400 ? Math.round(seconds / 3600) + ' h' : count(Math.round(seconds / 86400), 'day')
+/** The time at which so many seconds are over, to five minutes. */
+function clock(seconds) {
+  const at = new Date(Math.ceil((Date.now() + seconds * 1000) / 3e5) * 3e5), time = {hour: 'numeric', minute: '2-digit'}
+  if (at.toDateString() === new Date().toDateString()) return at.toLocaleTimeString([], time)
+  return at.toLocaleString([], seconds < 6 * 86400 ? {weekday: 'long', ...time} : {day: 'numeric', month: 'long'})
+}
+const day = text => new Date(text + 'T12:00').toLocaleDateString([], {day: 'numeric', month: 'long', year: 'numeric'})
+const bytes = n => { const [size, unit] = n >= 1e9 ? [n / 1e9, 'GB'] : [n / 1e6, 'MB']; return [size.toLocaleString([], {maximumFractionDigits: size < 10 ? 1 : 0}), unit] }
+const doing = d => WAYS[d.state] || (d.upgrade ? 'Upgrading' : 'Downloading')
+const shade = d => ({paused: 'wait', held: 'bad'})[d.state] || 'busy'
+const bar = d => h('div', {className: `slayarr-bar slayarr-${shade(d)}`, role: 'progressbar', ariaLabel: doing(d), ariaValueMin: '0', ariaValueMax: '100', ariaValueNow: String(d.progress), style: `--done: ${d.progress}%`}, h('div'))
+/** All that is known about a download: how far it is, how long it takes, and how much it is. */
+function journey(d, kind) {
+  const facts = []
+  if (d.size) { const [all, unit] = bytes(d.size); facts.push(d.state === 'importing' || !d.progress ? `${all} ${unit}` : `${(d.size * d.progress / 100 / (unit === 'GB' ? 1e9 : 1e6)).toLocaleString([], {maximumFractionDigits: 1})} of ${all} ${unit}`) }
+  if (kind === 'series' && d.count) facts.push(count(d.count, 'episode'))
+  if (d.eta >= 300) facts.push('Ready around ' + clock(d.eta))
+  if (d.state === 'importing') facts.push('It is being added to the library')
+  if (d.state === 'paused') facts.push('Downloads are paused at the moment')
+  if (d.state === 'held') facts.push('An administrator has to look at it')
+  return h('div', {className: 'slayarr-journey'},
+    h('div', {className: 'slayarr-head'}, h('span', {}, doing(d) + (d.state === 'importing' || d.state === 'queued' && !d.progress ? '' : ` ${d.progress}%`)),
+      d.eta ? h('span', {}, `${d.eta < 60 ? 'Under a minute' : 'About ' + span(d.eta)} left`) : d.eta === null && d.state === 'downloading' && h('span', {className: 'secondary'}, 'Time left not known yet')),
+    bar(d), facts.length ? h('div', {className: 'secondary'}, facts.join(' · ')) : null)
+}
+/** What to expect of a title or a request beyond its download. `files` and `total` count episodes. */
+function outlook({kind, next, files, total}, state, download) {
+  const facts = []
+  if (kind === 'series' && files && files < total) facts.push(`${files} of ${count(total, 'episode')} in the library`)
+  if (next) facts.push((kind === 'series' ? 'Next episode on ' : 'Expected on ') + day(next))
+  // An older Slayarr does not say when something comes out, so nobody knows whether it can be found yet.
+  else if (next === null && state === 'approved' && !download) facts.push('Slayarr is looking for it')
+  return facts.length ? h('div', {className: 'secondary slayarr-outlook'}, facts.join(' · ')) : null
+}
 /** A state in words. While something is on its way, it says how far that is instead. */
 function pill(state, words, download) {
-  if (download) return h('span', {className: 'slayarr-pill slayarr-busy slayarr-moving', style: `--done: ${download.progress}%`}, `${download.upgrade ? 'Upgrading' : 'Downloading'} ${download.progress}%`)
+  if (download) return h('span', {className: `slayarr-pill slayarr-${shade(download)} slayarr-moving`, style: `--done: ${download.progress}%`}, download.eta ? `${download.progress}% · ${brief(download.eta)}` : WAYS[download.state] || `${doing(download)} ${download.progress}%`)
   const [text, tone] = STATES[state] || [state, 'wait']
   return h('span', {className: `slayarr-pill slayarr-${tone}`}, words || text)
 }
@@ -151,7 +196,7 @@ async function follow() {
     for (const [key, {title: i}] of before) if (!coming.has(key)) restate(i, (await api('title?' + query({kind: i.kind, id: i.id}))).state)
     const t = drawn
     if (t?.id && (t.download || way(t))) {
-      const v = await api('title?' + query({kind: t.kind, id: t.id})), take = (to, {state, download, files, quality}) => Object.assign(to, {state, download, files, quality})
+      const v = await api('title?' + query({kind: t.kind, id: t.id})), take = (to, {state, download, files, quality, next}) => Object.assign(to, {state, download, files, quality, next})
       take(t, v)
       for (const s of t.seasons || []) { const now = v.seasons?.find(n => n.season === s.season); if (now) take(s, now) }
     }
@@ -217,12 +262,12 @@ function card(i, here, shape = 'portrait') {
   const ref = refOf(i), href = address({title: ref})
   if (!i.ask) cards.set(ref, {...i, here})
   const asked = () => mine.find(r => r.id === i.request) || i, stands = () => i.ask ? reached(asked(), here).replace('pending', 'requested') : standing(cards.get(ref) || i, here), state = stands()
-  const mark = () => { const now = stands(), download = i.ask ? asked().download : way(i); return (now || download) && pill(now, '', download) }
+  const coming = () => i.ask ? asked().download : way(i), mark = () => { const now = stands(), download = coming(); return (now || download) && pill(now, '', download) }
   const name = shape === 'portrait' ? 'portrait' : 'overflowPortrait'
   const frame = poster(h('a', {href, className: 'cardImageContainer coveredImage cardContent slayarr-picture', ariaLabel: [i.title, i.year, STATES[state]?.[0]].filter(Boolean).join(', ')}), i, here)
   return h('div', {className: `card ${name}Card card-hoverable`, 'data-slayarr': i.ask ? null : ref},
     h('div', {className: 'cardBox cardBox-bottompadded'},
-      h('div', {className: 'cardScalable'}, h('div', {className: `cardPadder cardPadder-${name}`}, icon(i.kind === 'series' ? 'tv' : 'movie', 'cardImageIcon')), frame, live(mark),
+      h('div', {className: 'cardScalable'}, h('div', {className: `cardPadder cardPadder-${name}`}, icon(i.kind === 'series' ? 'tv' : 'movie', 'cardImageIcon')), frame, live(mark), live(() => coming() && bar(coming())),
         here && h('a', {href: place(here), className: 'paper-icon-button-light emby-button slayarr-open', title: 'Open in library', ariaLabel: `Open ${i.title} in library`}, icon('play_arrow'))),
       h('div', {className: 'cardText cardTextCentered cardText-first'}, h('bdi', {}, h('a', {href, className: 'textActionButton', title: i.title, tabIndex: -1}, i.title))),
       h('div', {className: 'cardText cardTextCentered cardText-secondary'}, h('bdi', {}, [i.year, i.kind === 'series' ? 'Show' : 'Movie'].filter(Boolean).join(' · ')))))
@@ -381,7 +426,8 @@ function wish(r) {
   return [what, part, new Date(r.created * 1000).toLocaleDateString()].filter(Boolean).join(' · ')
 }
 function entry(r, own) {
-  const href = address({title: refOf({...r, id: r.item})}), side = h('div', {className: 'slayarr-side'}, live(() => { const now = mine.find(m => m.id === r.id) || r, state = reached(now, own); return pill(state, state === 'approved' ? 'Approved' : '', now.download) }))
+  const href = address({title: refOf({...r, id: r.item})}), current = () => mine.find(m => m.id === r.id) || r
+  const side = h('div', {className: 'slayarr-side'}, live(() => { const now = current(), state = reached(now, own); return !now.download && pill(state, state === 'approved' ? 'Approved' : '') }))
   if (own) side.append(h('a', {href: place(own), className: 'raised emby-button'}, icon('play_arrow'), h('span', {}, 'Open in library')))
   if (r.state === 'pending') side.append(button('Withdraw', () => window.Dashboard.confirm(`Withdraw the request for “${r.title}”?`, 'Withdraw Request', async yes => {
     if (!yes) return
@@ -395,7 +441,8 @@ function entry(r, own) {
   return h('div', {className: 'listItem listItem-border slayarr-entry-row'},
     poster(h('a', {href, className: 'slayarr-thumb', tabIndex: -1, ariaHidden: 'true'}), r, own),
     h('div', {className: 'listItemBody'}, h('a', {href, className: 'listItemBodyText textActionButton'}, r.title + (r.year ? ` (${r.year})` : '')), h('div', {className: 'secondary listItemBodyText'}, wish(r)),
-      r.note && h('div', {className: 'secondary listItemBodyText'}, `“${r.note}”`), r.reply && h('div', {className: 'listItemBodyText'}, 'Reply: ' + r.reply)),
+      r.note && h('div', {className: 'secondary listItemBodyText'}, `“${r.note}”`), r.reply && h('div', {className: 'listItemBodyText'}, 'Reply: ' + r.reply),
+      live(() => outlook(current(), reached(current(), own), current().download)), live(() => current().download && journey(current().download, r.kind))),
     side)
 }
 /** Draws what the address says, unless it is there already. */
@@ -501,10 +548,12 @@ async function openTitle(ref) {
   }
 }
 function about(t) {
-  const mark = () => { const state = standing(t, t.here), download = way(t) || t.download; return (state || download) && pill(state, ['available', 'library'].includes(state) && t.quality ? `Available in ${t.quality}` : '', download) }
+  const coming = () => way(t) || t.download, sum = key => (t.seasons || []).reduce((n, s) => n + (s.season ? s[key] || 0 : 0), 0)
+  const mark = () => { const state = standing(t, t.here), download = coming(); return download ? journey(download, t.kind) : state && pill(state, ['available', 'library'].includes(state) && t.quality ? `Available in ${t.quality}` : '') }
+  const ahead = () => outlook({...t, files: sum('files'), total: sum('total')}, standing(t, t.here), coming())
   const facts = [t.year, t.kind === 'series' ? 'Show' : 'Movie', t.runtime && t.runtime + ' min', (t.genres || []).join(', ')].filter(Boolean).join(' · ')
   return h('div', {className: 'slayarr-about'}, poster(h('div', {className: 'slayarr-poster'}, icon(t.kind === 'series' ? 'tv' : 'movie')), t, t.here),
-    h('div', {}, h('div', {className: 'secondary'}, facts), live(mark), h('p', {}, t.summary || 'There is no description.')))
+    h('div', {}, h('div', {className: 'secondary'}, facts), live(mark), live(ahead), h('p', {}, t.summary || 'There is no description.')))
 }
 /** Whether there are files of a season, by Slayarr's word, or by this library's for a show that Slayarr does not have. */
 const filed = (t, s) => s.files || !t.id && t.held?.has(s.season)
