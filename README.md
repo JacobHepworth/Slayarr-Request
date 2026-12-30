@@ -5,6 +5,7 @@ Adds a **Requests** tab to Ferrofin and Jellyfin. People search for movies and s
 - Ask for a movie, or for single seasons of a show, with a note.
 - See what is requested, wanted, partly available or in the library, and read the administrator's reply.
 - Follow a download or an upgrade with a progress bar, the time left, the size, and whether it is waiting, paused or almost ready. What is not out yet says when it is expected.
+- See on every cover whether a title is released, in cinemas or still to come. Once somebody asks for it, it also says from when it can be downloaded.
 - Open what is in the library straight from its card, its request or its description.
 - Withdraw a request that is still waiting.
 - Report a broken file or ask for better quality, from the Requests tab or from the page of a movie, show, season or episode. With Slayarr 0.7.15, this also works for titles that Slayarr does not have yet: it adds them when the request is approved.
@@ -32,11 +33,13 @@ The titles are the open movies of the Blender Foundation and Blender Studio, wit
 
 When the limit for lookups at TMDB is reached, the page says so and how long to wait. With Slayarr 0.7.15, you can also limit how many movies and seasons each person may ask for, and how many lookups at TMDB they may cause in an hour: in Slayarr under **Requests → Request Settings**, or for one person under **Users**.
 
+A film can be downloaded from the day it can be bought or streamed, or 90 days after it came to cinemas if TMDB knows no such day. This is then marked as probable. Lists only know the first day of a film, so one of the last three months is a *New release* there until you open it. In Slayarr under **Requests → Request Settings**, *When it comes out* decides, for movies and for series, whether Slayarr downloads approved titles at their release or an administrator starts the download. The page tells people which of the two it is.
+
 Without TMDB, the library, requests and reports keep working.
 
 ## Install
 
-You need a Slayarr with the request API. Progress in percent needs Slayarr 0.7.14, limits for each person need 0.7.15, and the time left, the size and the days when something comes out need 0.7.21. In Slayarr, open **Requests**, then **Request Settings**, and choose **Generate Request Key**. Until the plugin has this key, only administrators see the tab, and it says what is missing.
+You need a Slayarr with the request API. Progress in percent needs Slayarr 0.7.14, limits for each person need 0.7.15, and the time left, the size and the days when something comes out need 0.7.21. Whether titles are released, and when they can be downloaded, needs 0.7.26. In Slayarr, open **Requests**, then **Request Settings**, and choose **Generate Request Key**. Until the plugin has this key, only administrators see the tab, and it says what is missing.
 
 ### Ferrofin 1.6.0 or 1.6.3
 

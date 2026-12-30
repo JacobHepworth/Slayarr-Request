@@ -43,6 +43,9 @@
 .slayarr-outlook { margin-top: .4em }
 .slayarr-good { --tone: var(--good) } .slayarr-busy { --tone: var(--busy) } .slayarr-wait { --tone: var(--wait) } .slayarr-bad { --tone: var(--bad) }
 .cardScalable > .slayarr-pill { position: absolute; left: .5em; bottom: .5em; max-width: calc(100% - 1em); box-sizing: border-box; overflow: hidden; pointer-events: none }
+.slayarr-phase { position: absolute; left: .5em; top: .5em; max-width: calc(100% - 3.6em); box-sizing: border-box; padding: .2em .55em; border-radius: .3em; font-size: .75em; line-height: 1.4; pointer-events: none; color: var(--jf-palette-text-primary, inherit); background: var(--jf-palette-background-paper, rgba(32, 32, 32, .95)) }
+.slayarr-when { white-space: normal }
+.slayarr-ahead { box-shadow: inset .25em 0 var(--wait); padding-left: .75em }
 .slayarr-open { position: absolute; right: .3em; top: .3em; margin: 0; border-radius: 50%; color: var(--jf-palette-text-primary, inherit); background: var(--jf-palette-background-paper, rgba(32, 32, 32, .95)) }
 .slayarr-open:is(:hover, :focus-visible) { color: var(--busy) }
 .slayarr-dialog .slayarr-pill { border: 1px solid var(--line) }
@@ -97,7 +100,7 @@
 .slayarr-label { display: block; margin-bottom: 1.2em }
 .slayarr-label :is(select, textarea) { width: 100%; box-sizing: border-box }
 .slayarr-label textarea { resize: vertical; font: inherit; padding: .4em .5em }
-@media (max-width: 40em) { .cardScalable > .slayarr-pill { font-size: .7em } }
+@media (max-width: 40em) { .cardScalable > :is(.slayarr-pill, .slayarr-phase) { font-size: .7em } }
 .slayarr-send { display: flex; justify-content: flex-end }
 @media (max-width: 40em) {
   .slayarr-dialog { width: 100vw; max-width: none; height: 100%; max-height: none; border-radius: 0 }

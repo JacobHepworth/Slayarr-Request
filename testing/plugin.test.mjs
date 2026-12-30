@@ -115,6 +115,25 @@ test('downloads and upgrades say how far they are, at once and without TMDB', as
   }
 })
 
+test('titles say whether they are out, and requests when they can be downloaded and who starts that', async () => {
+  const on = days => new Date(Date.now() + days * 864e5).toISOString().slice(0, 10)
+  const found = {}
+  for (const q of ['film 1', 'premiere', 'sequel']) for (const i of (await ask(anna, 'GET', 'search?q=synthetic%20' + encodeURIComponent(q))).items) found[i.tmdb] = i.release
+  assert.deepEqual([found[301].phase, found[401].phase, found[402].phase, found[402].day], ['released', 'new', 'upcoming', on(200)])
+  // TMDB gives the seasons of this show no days of their own.
+  assert.equal((await ask(anna, 'GET', 'mine')).items.find(i => i.tmdb === 202).release.phase, 'released')
+  const cinema = {phase: 'cinemas', day: on(-10), download: on(80), estimated: true, automatic: true}
+  assert.deepEqual((await ask(anna, 'GET', 'title?kind=movie&tmdb=401')).release, cinema)
+  assert.deepEqual((await ask(anna, 'POST', 'ask', {action: 'add', kind: 'movie', tmdb: 401}, 201)).release, cinema)
+  await slayarr('save-request-defaults', {movie_release: 0})
+  try {
+    const r = await ask(anna, 'POST', 'ask', {action: 'add', kind: 'movie', tmdb: 402}, 201), wait = {phase: 'upcoming', day: on(200), download: on(240), estimated: false, automatic: false}
+    await slayarr('decide-request', {id: r.id, decision: 'approve'})
+    const now = (await ask(anna, 'GET', 'mine')).items.find(i => i.id === r.id)
+    assert.deepEqual([now.state, now.release], ['approved', wait])
+  } finally { await slayarr('save-request-defaults', {movie_release: 1}) }
+})
+
 test('approval, a reply and a closed account show at once', async () => {
   const r = await ask(ben, 'POST', 'ask', {action: 'add', kind: 'movie', tmdb: 108}, 201)
   await slayarr('decide-request', {id: r.id, decision: 'decline', reply: 'Not this one'})

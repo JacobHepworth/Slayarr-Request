@@ -9,6 +9,9 @@ const names = ['Sintel', 'Spring', 'Charge', 'Big Buck Bunny', 'Elephants Dream'
 const years = [2010, 2019, 2022, 2008, 2006, 2012, 2015, 2017, 2020, 2021, 2018, 2015, 2017, 2023]
 const films = names.map((title, i) => ({id: 101 + i, title, release_date: `${years[i]}-05-04`}))
 for (let i = 1; i <= 26; i++) films.push({id: 300 + i, title: `Synthetic Film ${i}`, release_date: `${1990 + i}-02-03`})
+// Two that are not to be had yet: one in cinemas without another date, and one with all its dates to come.
+const on = days => new Date(Date.now() + days * 864e5).toISOString().slice(0, 10), dates = {401: [[3, on(-10)]], 402: [[3, on(200)], [4, on(240)]]}
+films.push({id: 401, title: 'Synthetic Premiere', release_date: on(-10)}, {id: 402, title: 'Synthetic Sequel', release_date: on(200)})
 const series = [['Caminandes', 2013, 3], ['Synthetic Lake', 2019, 4], ['A Series With a Name Too Long for One Line', 2021, 9]].map(([name, year, seasons], i) => ({id: 201 + i, name, first_air_date: year + '-01-01', seasons: Array.from({length: seasons}, (_, n) => ({season_number: n, episode_count: 2, name: n ? 'Season ' + n : 'Specials'}))}))
 const plot = 'This made-up description is as long as those of real titles usually are, so that the page can be judged with it. Somebody sets out, meets someone, and comes back changed.'
 const film = f => ({...f, overview: `${f.title}. ${plot}`, poster_path: `/p${f.id}.png`, media_type: 'movie'})
@@ -33,7 +36,7 @@ function answer(url) {
   if (kind === 'movie' && id === 'popular') return paged([...films].reverse().map(film), page)
   if (kind === 'tv' && id === 'popular') return paged(series.map(show), page)
   const f = kind === 'movie' && films.find(f => f.id === +id), s = kind === 'tv' && series.find(s => s.id === +id)
-  if (f && !part) return {...film(f), original_language: 'en', genres: [{id: 1, name: 'Fantasy'}], runtime: 15, status: 'Released', release_dates: {results: []}, credits: {cast: []}, alternative_titles: {titles: []}, external_ids: {}}
+  if (f && !part) return {...film(f), original_language: 'en', genres: [{id: 1, name: 'Fantasy'}], runtime: 15, status: 'Released', release_dates: {results: dates[f.id] ? [{iso_3166_1: 'US', release_dates: dates[f.id].map(([type, day]) => ({type, release_date: day + 'T00:00:00.000Z'}))}] : []}, credits: {cast: []}, alternative_titles: {titles: []}, external_ids: {}}
   if (s && !part) return {...show(s), seasons: s.seasons, original_language: 'en', genres: [{id: 2, name: 'Comedy'}], status: 'Ended', credits: {cast: []}, content_ratings: {results: []}, external_ids: {tvdb_id: 90000 + s.id}}
   if (s && part === 'season') return {id: s.id * 10 + +number, season_number: +number, episodes: [1, 2].map(n => ({id: s.id * 1000 + number * 10 + n, season_number: +number, episode_number: n, name: 'Part ' + n, overview: '', air_date: '2020-01-0' + n}))}
 }

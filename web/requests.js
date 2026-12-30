@@ -45,6 +45,19 @@ function clock(seconds) {
   return at.toLocaleString([], seconds < 6 * 86400 ? {weekday: 'long', ...time} : {day: 'numeric', month: 'long'})
 }
 const day = text => new Date(text + 'T12:00').toLocaleDateString([], {day: 'numeric', month: 'long', year: 'numeric'})
+/** Slayarr counts its days in UTC. */
+const isOut = x => Boolean(x.download && x.download <= new Date().toISOString().slice(0, 10))
+const PHASES = {upcoming: 'Not released yet', cinemas: 'In cinemas', new: 'New release', released: 'Released'}
+/** Whether a title is out, in a few words for its cover. */
+const phase = x => x.phase === 'upcoming' && x.day ? 'Coming ' + new Date(x.day + 'T12:00').toLocaleDateString([], {day: 'numeric', month: 'short', year: 'numeric'}) : PHASES[x.phase] || ''
+/** From when a title can be downloaded, and who starts that. Nothing while there is nothing to wait for. */
+function plan(x, state) {
+  if (!x || !['', 'requested', 'pending', 'approved'].includes(state)) return ''
+  if (isOut(x)) return state !== 'approved' ? '' : x.automatic ? 'Slayarr is looking for it' : 'It can be downloaded now. An administrator starts the download'
+  const from = x.download ? `Can ${x.estimated ? 'probably ' : ''}be downloaded from ${day(x.download)}` : 'The day it can be downloaded is not known yet'
+  if (!state) return from
+  return from + (x.automatic ? state === 'approved' ? '. Slayarr downloads it then' : '. If the request is approved, Slayarr downloads it then' : '. An administrator starts the download then')
+}
 const bytes = n => { const [size, unit] = n >= 1e9 ? [n / 1e9, 'GB'] : [n / 1e6, 'MB']; return [size.toLocaleString([], {maximumFractionDigits: size < 10 ? 1 : 0}), unit] }
 const doing = d => WAYS[d.state] || (d.upgrade ? 'Upgrading' : 'Downloading')
 const shade = d => ({paused: 'wait', held: 'bad'})[d.state] || 'busy'
@@ -64,12 +77,13 @@ function journey(d, kind) {
     bar(d), facts.length ? h('div', {className: 'secondary'}, facts.join(' · ')) : null)
 }
 /** What to expect of a title or a request beyond its download. `files` and `total` count episodes. */
-function outlook({kind, next, files, total}, state, download) {
-  const facts = []
+function outlook({kind, next, files, total, release}, state, download) {
+  const facts = [], ahead = !download && plan(release, state)
   if (kind === 'series' && files && files < total) facts.push(`${files} of ${count(total, 'episode')} in the library`)
-  if (next) facts.push((kind === 'series' ? 'Next episode on ' : 'Expected on ') + day(next))
+  if (ahead) facts.push(ahead)
+  else if (next && !(release && kind === 'movie')) facts.push((kind === 'series' ? 'Next episode on ' : 'Expected on ') + day(next) + (release?.automatic === false && ['approved', 'partial'].includes(state) ? '. An administrator starts the download then' : ''))
   // An older Slayarr does not say when something comes out, so nobody knows whether it can be found yet.
-  else if (next === null && state === 'approved' && !download) facts.push('Slayarr is looking for it')
+  else if (!release && next === null && state === 'approved' && !download) facts.push('Slayarr is looking for it')
   return facts.length ? h('div', {className: 'secondary slayarr-outlook'}, facts.join(' · ')) : null
 }
 /** A state in words. While something is on its way, it says how far that is instead. */
@@ -196,7 +210,7 @@ async function follow() {
     for (const [key, {title: i}] of before) if (!coming.has(key)) restate(i, (await api('title?' + query({kind: i.kind, id: i.id}))).state)
     const t = drawn
     if (t?.id && (t.download || way(t))) {
-      const v = await api('title?' + query({kind: t.kind, id: t.id})), take = (to, {state, download, files, quality, next}) => Object.assign(to, {state, download, files, quality, next})
+      const v = await api('title?' + query({kind: t.kind, id: t.id})), take = (to, {state, download, files, quality, next, release}) => Object.assign(to, {state, download, files, quality, next, release})
       take(t, v)
       for (const s of t.seasons || []) { const now = v.seasons?.find(n => n.season === s.season); if (now) take(s, now) }
     }
@@ -263,14 +277,24 @@ function card(i, here, shape = 'portrait') {
   if (!i.ask) cards.set(ref, {...i, here})
   const asked = () => mine.find(r => r.id === i.request) || i, stands = () => i.ask ? reached(asked(), here).replace('pending', 'requested') : standing(cards.get(ref) || i, here), state = stands()
   const coming = () => i.ask ? asked().download : way(i), mark = () => { const now = stands(), download = coming(); return (now || download) && pill(now, '', download) }
+  // What is in this library is out, whatever is known about it.
+  // The request for a film knows more of its days than a list does. That for a show is about some seasons only.
+  const wished = () => mine.find(r => r.action === 'add' && r.release && r.kind === i.kind && r.tmdb === i.tmdb)?.release
+  const release = () => here ? {phase: 'released'} : i.ask ? asked().release : i.kind === 'movie' && wished() || (cards.get(ref) || i).release
+  const note = () => { const x = release(); return x && phase(x) && h('span', {className: 'slayarr-phase' + (x.phase === 'released' ? '' : ' slayarr-ahead')}, phase(x)) }
+  const wait = () => {
+    const now = stands(), x = !i.ask && wished() || release()
+    if (here || coming() || !x || !['requested', 'approved'].includes(now)) return null
+    return isOut(x) ? null : h('div', {className: 'cardText cardTextCentered cardText-secondary slayarr-when'}, x.download ? `Download from ${x.estimated ? 'about ' : ''}${new Date(x.download + 'T12:00').toLocaleDateString([], {day: 'numeric', month: 'short', year: 'numeric'})}` : 'Download date not known')
+  }
   const name = shape === 'portrait' ? 'portrait' : 'overflowPortrait'
-  const frame = poster(h('a', {href, className: 'cardImageContainer coveredImage cardContent slayarr-picture', ariaLabel: [i.title, i.year, STATES[state]?.[0]].filter(Boolean).join(', ')}), i, here)
+  const frame = poster(h('a', {href, className: 'cardImageContainer coveredImage cardContent slayarr-picture', ariaLabel: [i.title, i.year, release() && phase(release()), STATES[state]?.[0]].filter(Boolean).join(', ')}), i, here)
   return h('div', {className: `card ${name}Card card-hoverable`, 'data-slayarr': i.ask ? null : ref},
     h('div', {className: 'cardBox cardBox-bottompadded'},
-      h('div', {className: 'cardScalable'}, h('div', {className: `cardPadder cardPadder-${name}`}, icon(i.kind === 'series' ? 'tv' : 'movie', 'cardImageIcon')), frame, live(mark), live(() => coming() && bar(coming())),
+      h('div', {className: 'cardScalable'}, h('div', {className: `cardPadder cardPadder-${name}`}, icon(i.kind === 'series' ? 'tv' : 'movie', 'cardImageIcon')), frame, live(note), live(mark), live(() => coming() && bar(coming())),
         here && h('a', {href: place(here), className: 'paper-icon-button-light emby-button slayarr-open', title: 'Open in library', ariaLabel: `Open ${i.title} in library`}, icon('play_arrow'))),
       h('div', {className: 'cardText cardTextCentered cardText-first'}, h('bdi', {}, h('a', {href, className: 'textActionButton', title: i.title, tabIndex: -1}, i.title))),
-      h('div', {className: 'cardText cardTextCentered cardText-secondary'}, h('bdi', {}, [i.year, i.kind === 'series' ? 'Show' : 'Movie'].filter(Boolean).join(' · ')))))
+      h('div', {className: 'cardText cardTextCentered cardText-secondary'}, h('bdi', {}, [i.year, i.kind === 'series' ? 'Show' : 'Movie'].filter(Boolean).join(' · '))), live(wait)))
 }
 const cardsFor = async (items, shape) => { const [{find}] = await Promise.all([shelfFor(items), recent()]); return items.map(i => card(i, find(i), shape)) }
 /** Shows a title's new state wherever its card is. */
@@ -516,7 +540,8 @@ async function look(ref) {
   const number = by === 's' ? id : known?.id
   let t
   if (number) t = await api('title?' + query({kind, id: number}))
-  else if (kind === 'movie' && known?.summary) t = known
+  // A list only knows the first day of a film. When it can be downloaded is looked up once that matters.
+  else if (kind === 'movie' && known?.summary) t = !own && known.release && known.release.phase !== 'released' ? await api('title?' + query({kind, tmdb})).catch(() => known) : known
   else if (kind === 'movie' && own) t = {...own, tmdb, id: null, state: ''}
   else if (by === 't' || own?.tmdb || own?.imdb || own?.tvdb) t = await api('title?' + query(own ? {kind, tmdb, imdb: own.imdb, tvdb: own.tvdb} : {kind, tmdb: id}))
   else t = {...own, seasons: []}
@@ -553,7 +578,7 @@ function about(t) {
   const ahead = () => outlook({...t, files: sum('files'), total: sum('total')}, standing(t, t.here), coming())
   const facts = [t.year, t.kind === 'series' ? 'Show' : 'Movie', t.runtime && t.runtime + ' min', (t.genres || []).join(', ')].filter(Boolean).join(' · ')
   return h('div', {className: 'slayarr-about'}, poster(h('div', {className: 'slayarr-poster'}, icon(t.kind === 'series' ? 'tv' : 'movie')), t, t.here),
-    h('div', {}, h('div', {className: 'secondary'}, facts), live(mark), live(ahead), h('p', {}, t.summary || 'There is no description.')))
+    h('div', {}, h('div', {className: 'secondary'}, facts), !t.here && t.release && h('div', {className: 'secondary'}, phase(t.release) + (t.release.phase !== 'upcoming' && t.release.day ? ` since ${day(t.release.day)}` : '')), live(mark), live(ahead), h('p', {}, t.summary || 'There is no description.')))
 }
 /** Whether there are files of a season, by Slayarr's word, or by this library's for a show that Slayarr does not have. */
 const filed = (t, s) => s.files || !t.id && t.held?.has(s.season)
@@ -581,7 +606,7 @@ function askForm(t, wanted, label = 'Request', ...before) {
       const r = await api('ask', {method: 'POST', body: {...wanted(), note: text.value.trim()}})
       if (r.action === 'add') { mine.unshift(r); restate(r, r.state === 'pending' ? 'requested' : r.state) }
       closeDialog()
-      toast(r.state === 'pending' ? 'Request sent. It is waiting for approval.' : r.action === 'fix' ? 'Report sent. Slayarr is looking for another file.' : 'Request approved. Slayarr is looking for it.')
+      toast(r.state === 'pending' ? 'Request sent. It is waiting for approval.' : r.action === 'fix' ? 'Report sent. Slayarr is looking for another file.' : r.release && !isOut(r.release) ? `Request approved. ${plan(r.release, 'approved')}.` : 'Request approved. Slayarr is looking for it.')
       if (here() && !here().get('q') && [null, 'mine'].includes(here().get('view'))) again()
     } catch (e) {
       problem(e.message)
@@ -596,7 +621,7 @@ function seasonsForm(t) {
   const free = s => t.id ? s.open : !s.state, all = t.seasons || [], boxes = new Map()
   const rows = all.map(s => {
     const mark = () => { const state = s.state || (t.held?.has(s.season) ? 'library' : ''); return (state || s.download) && pill(state, s.files && s.files < s.total ? `${s.files} of ${s.total}` : '', s.download) }
-    const facts = [h('span', {className: 'slayarr-season'}, seasonName(s.season)), h('span', {className: 'secondary'}, count(s.total, 'episode')), live(mark)]
+    const facts = [h('span', {className: 'slayarr-season'}, seasonName(s.season)), h('span', {className: 'secondary'}, count(s.total, 'episode') + (s.air && s.air.slice(0, 10) > new Date().toISOString().slice(0, 10) ? ' · from ' + day(s.air.slice(0, 10)) : '')), live(mark)]
     let line
     if (free(s) && t.tmdb) {
       const box = h('input', {type: 'checkbox', onchange: () => update()})
